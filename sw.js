@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vocab-master-v52';
+const CACHE_NAME = 'vocab-master-v53';
 const ASSETS = [
   './',
   './index.html',
@@ -36,22 +36,19 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
-  // Firebase SDK や外部スクリプトも動的にキャッシュして完全オフラインに備える
+  if (e.request.method !== 'GET') return;
+
+  // ネットワークファースト: オンライン時は常に最新版を取得し、キャッシュも最新化（オフライン時はキャッシュ利用）
   e.respondWith(
-    caches.match(e.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(e.request).then((response) => {
-        // gstatic.com の SDK ファイルであればキャッシュに保存
-        if (e.request.url.includes('gstatic.com/firebasejs')) {
+    fetch(e.request, { cache: 'no-cache' })
+      .then((response) => {
+        if (response && (response.status === 200 || response.type === 'opaque')) {
           const resClone = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(e.request, resClone));
         }
         return response;
-      }).catch(() => {
-        // オフライン時のフォールバック
-        return cached;
-      });
-    })
+      })
+      .catch(() => caches.match(e.request, { ignoreSearch: true }))
   );
 });
 
