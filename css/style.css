@@ -1097,3 +1097,40 @@ body {
 .status-card.card-learned .status-card-num {
   color: #38bdf8;
 }
+
+/* Retention Test Card (3-Day & 7-Day) */
+.retention-status-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.retention-pill {
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 10px;
+  padding: 0.55rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.8rem;
+}
+
+.retention-pill-label {
+  color: var(--text-sub);
+  font-size: 0.72rem;
+}
+
+.retention-btn-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.btn-retention-3d {
+  background: linear-gradient(135deg, #2563eb, #3b82f6);
+}
+
+.btn-retention-7d {
+  background: linear-gradient(135deg, #059669, #10b981);
+}

@@ -209,6 +209,38 @@
         </button>
       </div>
 
+      <!-- Learned Retention Test Card (3-Day & 7-Day) -->
+      <div class="test-hero-card retention-card" style="margin-bottom: 14px; border: 1px solid rgba(59, 130, 246, 0.4); background: linear-gradient(135deg, rgba(59, 130, 246, 0.14), rgba(16, 185, 129, 0.08));">
+        <div class="test-card-header">
+          <span class="test-card-icon" style="background: rgba(59, 130, 246, 0.22);">📘</span>
+          <div>
+            <h3 class="test-card-title" style="color: #60a5fa;">📘 学習済み・定着テスト（3日後 → 7日後）</h3>
+          </div>
+        </div>
+        <p class="test-card-desc">
+          【学習済み】の単語を <strong>3日後（最大50問）→ 7日後（最大50問）</strong> の2段階クリアで【👑 暗記済み】へ昇格します。<br>
+          <strong>※期間を満たした古い順から出題し、忘れた単語は【🔥 学習中】に戻ります。</strong>
+        </p>
+        <div class="retention-status-row">
+          <div class="retention-pill">
+            <span class="retention-pill-label">3日後待ち</span>
+            <strong id="retention-3d-summary">0語 (対象 0語)</strong>
+          </div>
+          <div class="retention-pill">
+            <span class="retention-pill-label">7日後待ち</span>
+            <strong id="retention-7d-summary">0語 (対象 0語)</strong>
+          </div>
+        </div>
+        <div class="retention-btn-group">
+          <button class="btn-start-test btn-retention-3d" id="btn-start-retention-3d" disabled>
+            <span>📘</span> 3日後テスト（最大50問）
+          </button>
+          <button class="btn-start-test btn-retention-7d" id="btn-start-retention-7d" disabled>
+            <span>📗</span> 7日後テスト（最大50問）
+          </button>
+        </div>
+      </div>
+
       <!-- 100-Question Confirmation Test Card -->
       <div class="test-hero-card">
         <div class="test-card-header">
@@ -218,8 +250,8 @@
           </div>
         </div>
         <p class="test-card-desc">
-          これまでに【暗記済み】になった単語プールからランダムに100問を出題します。<br>
-          <strong>※ここで間違えた単語は、明日の通常100単語デッキへ自動的にスライド（学習中に転落）されます。</strong>
+          これまでに【暗記済み】になった単語の中から<strong>一番古い順に100問</strong>を選び、ランダムな順番で出題します。<br>
+          <strong>※ここで間違えた単語は、学習中へ戻り日中スキマ学習に組み込まれます。</strong>
         </p>
         <button class="btn-start-test" id="btn-start-confirm-test">
           <span>🚀</span> 確認テスト（100問）を開始
@@ -247,17 +279,31 @@
         </div>
         <div class="mode-option-item" data-mode="day_study">
           <div class="option-left">
-            <span class="option-title">☀️ 日中スキマ学習（100語）</span>
-            <span class="option-desc">持ち越し＋新単語の100語をスキマ時間に何度でも確認</span>
+            <span class="option-title">☀️ 日中スキマ学習（最大100語）</span>
+            <span class="option-desc">持ち越し＋未着手＋学習中のみをスキマ時間に反復（水増し無し）</span>
           </div>
-          <span class="option-badge">100語</span>
+          <span class="option-badge">最大100語</span>
         </div>
         <div class="mode-option-item" data-mode="morning_test">
           <div class="option-left">
-            <span class="option-title">🌅 翌朝の復習テスト（120語）</span>
-            <span class="option-desc">昨日の100語 ＋ 過去の学習済みから抜き打ち20語をテスト</span>
+            <span class="option-title">🌅 翌朝の復習テスト</span>
+            <span class="option-desc">前日の日中スキマ学習で勉強した単語のみをテスト</span>
           </div>
-          <span class="option-badge" style="color: #f59e0b;">120語</span>
+          <span class="option-badge" style="color: #f59e0b;">前日分</span>
+        </div>
+        <div class="mode-option-item" data-mode="retention_3d">
+          <div class="option-left">
+            <span class="option-title">📘 3日後定着テスト（最大50問）</span>
+            <span class="option-desc">学習済みから3日以上経過した単語をテスト（合格で7日後待ちへ）</span>
+          </div>
+          <span class="option-badge" style="color: #60a5fa;">3日後</span>
+        </div>
+        <div class="mode-option-item" data-mode="retention_7d">
+          <div class="option-left">
+            <span class="option-title">📗 7日後定着テスト（最大50問）</span>
+            <span class="option-desc">3日後テスト合格から7日以上経過した単語をテスト（合格で暗記済みへ）</span>
+          </div>
+          <span class="option-badge" style="color: #34d399;">7日後</span>
         </div>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { db } from './db.js';
-import { engine, AppMode } from './engine.js';
+import { engine, AppMode, RETENTION_CONFIG } from './engine.js';
 import { SwipeController } from './swipe.js';
 import { speechService } from './speech.js';
 import { parseCSV, cleanMeaningTag } from './importer.js';
@@ -53,6 +53,10 @@ class VocabSwipeApp {
     this.statCountUnseen = document.getElementById('stat-count-unseen');
     this.dashCarryoverCount = document.getElementById('dash-carryover-count');
     this.btnStartConfirmTest = document.getElementById('btn-start-confirm-test');
+    this.retention3dSummary = document.getElementById('retention-3d-summary');
+    this.retention7dSummary = document.getElementById('retention-7d-summary');
+    this.btnStartRetention3d = document.getElementById('btn-start-retention-3d');
+    this.btnStartRetention7d = document.getElementById('btn-start-retention-7d');
 
     // Header Streak Badge
     this.headerStreakText = document.getElementById('header-streak-text');
@@ -323,7 +327,7 @@ class VocabSwipeApp {
     this.history = [];
 
     if (this.currentMode === AppMode.DAY_STUDY) {
-      // ☀️ 日中スキマ学習 (100語)
+      // ☀️ 日中スキマ学習 (最大100語・水増し無し)
       const existingDeck = await db.getState(`deck_${logicalDate}`, null);
       const carryovers = await db.getState('carryover_ids', []);
 
@@ -342,12 +346,12 @@ class VocabSwipeApp {
         await db.setState('day_study_round_results', {});
       }
 
-      // 途中保存された間違えた単語リストがあれば優先して再開（合格済み単語は除外）
+      // 途中保存された間違えた単語リストがあれば優先して再開（合格済み・暗記済みは除外）
       const savedFailedIds = await db.getState('day_study_round_failed_ids', null);
       if (savedFailedIds && savedFailedIds.length > 0) {
         const validFailedIds = savedFailedIds.filter(id => {
           const w = wordMap.get(id);
-          return w && w.status !== 'weekly_pending' && w.status !== 'mastered';
+          return w && w.status !== 'weekly_pending' && w.status !== 'learned' && w.status !== 'mastered';
         });
         if (validFailedIds.length > 0) {
           this.queue = validFailedIds.map(id => wordMap.get(id)).filter(Boolean);
@@ -357,19 +361,9 @@ class VocabSwipeApp {
           this.queue = validIds.map(id => wordMap.get(id)).filter(Boolean);
         }
       } else {
-        // 日中スキマ学習は必ず100語に制限
+        // 日中スキマ学習は最大100語（水増し無し）
         const validIds = (this.deck.wordIds || []).slice(0, 100);
         this.queue = validIds.map(id => wordMap.get(id)).filter(Boolean);
-      }
-
-      // キューが空かつ単語が存在する場合の自動補充・自己回復
-      if (this.queue.length === 0 && this.allWords.length > 0) {
-        const unseen = this.allWords.filter(w => !w.status || w.status === 'unseen' || w.status === 'new');
-        if (unseen.length > 0) {
-          this.queue = unseen.slice(0, 100);
-        } else {
-          this.queue = this.allWords.slice(0, 100);
-        }
       }
 
       // 途中の進行状況（インデックス＆解答）の復元
@@ -379,17 +373,17 @@ class VocabSwipeApp {
         this.currentIndex = 0;
       }
     } else if (this.currentMode === AppMode.MORNING_TEST) {
-      // 🌅 翌朝の復習テスト: 昨日の単語(約100問) + 過去の学習済みから抜き打ち20問
+      // 🌅 翌朝の復習テスト: 前日の日中スキマ学習からのみ出題（抜き打ち・水増し無し）
       let morningDeck = await db.getState(`morning_deck_${logicalDate}`, null);
 
       if (!morningDeck) {
         const yesterdayDate = engine.getYesterdayLogicalDate();
-        // 昨日のスキマ学習デッキを多重フォールバックで確実に取得！
+        // 昨日のスキマ学習デッキを多重フォールバックで確実に取得
         const yesterdayDeck = await db.getState(`deck_${yesterdayDate}`, null)
                            || await db.getState('last_day_study_deck', null)
-                           || await db.getState(`deck_${logicalDate}`, null); // 昨夜やったデッキが同一日付にある場合も拾う！
+                           || await db.getState(`deck_${logicalDate}`, null);
 
-        morningDeck = engine.generateMorningDeck(this.allWords, yesterdayDeck, null, 20);
+        morningDeck = engine.generateMorningDeck(this.allWords, yesterdayDeck, null);
         await db.setState(`morning_deck_${logicalDate}`, morningDeck);
       }
 
@@ -400,6 +394,11 @@ class VocabSwipeApp {
       if (this.currentIndex >= this.queue.length) {
         this.currentIndex = 0;
       }
+    } else if (this.currentMode === AppMode.RETENTION_3D || this.currentMode === AppMode.RETENTION_7D) {
+      const stage = this.currentMode === AppMode.RETENTION_3D ? 0 : 1;
+      this.deck = engine.generateRetentionTestDeck(this.allWords, stage, RETENTION_CONFIG.TEST_LIMIT);
+      this.queue = (this.deck.wordIds || []).map(id => wordMap.get(id)).filter(Boolean);
+      this.currentIndex = 0;
     } else {
       this.deck = engine.generateConfirmationTestDeck(this.allWords, 100);
       this.queue = (this.deck.wordIds || []).map(id => wordMap.get(id)).filter(Boolean);
@@ -410,16 +409,28 @@ class VocabSwipeApp {
     this.showCurrentWord();
   }
 
-  async startConfirmationTest() {
-    const pool = this.allWords.filter(w => w.status === 'mastered');
-    if (pool.length === 0) {
-      alert('まだ合格した単語がありません。まずは日々の「翌朝の復習テスト」で単語を合格させましょう！');
+  async startRetentionTest(stage = 0) {
+    this.allWords = await db.getAllWords();
+    const stats = engine.getRetentionStats(this.allWords);
+    const is3d = stage === 0;
+    const readyCount = is3d ? stats.stage0ReadyCount : stats.stage1ReadyCount;
+    const totalCount = is3d ? stats.stage0Total : stats.stage1Total;
+    const minRem = is3d ? stats.stage0MinRemaining : stats.stage1MinRemaining;
+    const label = is3d ? '3日後' : '7日後';
+
+    if (readyCount === 0) {
+      if (totalCount > 0 && minRem !== null) {
+        alert(`${label}定着テストの対象単語がまだ解禁されていません。\n（待機中: ${totalCount}語 / 最短あと${minRem}日で対象になります）`);
+      } else {
+        alert(`${label}定着テスト待ちの単語がまだありません。`);
+      }
       return;
     }
-    const testCount = Math.min(pool.length, 100);
-    this.currentMode = AppMode.CONFIRMATION_TEST;
-    this.deck = engine.generateConfirmationTestDeck(this.allWords, testCount);
+
+    this.currentMode = is3d ? AppMode.RETENTION_3D : AppMode.RETENTION_7D;
+    this.deck = engine.generateRetentionTestDeck(this.allWords, stage, RETENTION_CONFIG.TEST_LIMIT);
     this.history = [];
+    this.currentRoundResults = {};
 
     const wordMap = new Map(this.allWords.map(w => [w.id, w]));
     this.queue = this.deck.wordIds.map(id => wordMap.get(id)).filter(Boolean);
@@ -427,7 +438,29 @@ class VocabSwipeApp {
     this.switchView('study');
     this.updateModeUI();
     this.currentIndex = 0;
-    this.showCurrentWord();
+    this.showCurrentWord(true);
+  }
+
+  async startConfirmationTest() {
+    this.allWords = await db.getAllWords();
+    const pool = this.allWords.filter(w => w.status === 'mastered');
+    if (pool.length === 0) {
+      alert('まだ暗記済みの単語がありません。まずは日々の学習と3日後・7日後定着テストで単語を暗記済みにしましょう！');
+      return;
+    }
+    const testCount = Math.min(pool.length, 100);
+    this.currentMode = AppMode.CONFIRMATION_TEST;
+    this.deck = engine.generateConfirmationTestDeck(this.allWords, testCount);
+    this.history = [];
+    this.currentRoundResults = {};
+
+    const wordMap = new Map(this.allWords.map(w => [w.id, w]));
+    this.queue = this.deck.wordIds.map(id => wordMap.get(id)).filter(Boolean);
+
+    this.switchView('study');
+    this.updateModeUI();
+    this.currentIndex = 0;
+    this.showCurrentWord(true);
   }
 
   async startScreeningMode() {
@@ -461,10 +494,13 @@ class VocabSwipeApp {
   }
 
   updateModeUI() {
+    const count = this.queue ? this.queue.length : 0;
     const labels = {
-      [AppMode.DAY_STUDY]: '☀️ 日中スキマ学習 (100語)',
-      [AppMode.MORNING_TEST]: '🌅 翌朝の復習テスト (120語)',
-      [AppMode.CONFIRMATION_TEST]: '🎯 実力確認テスト (100問)',
+      [AppMode.DAY_STUDY]: `☀️ 日中スキマ学習 (${count}語)`,
+      [AppMode.MORNING_TEST]: `🌅 翌朝の復習テスト (${count}問)`,
+      [AppMode.RETENTION_3D]: `📘 3日後定着テスト (${count}問)`,
+      [AppMode.RETENTION_7D]: `📗 7日後定着テスト (${count}問)`,
+      [AppMode.CONFIRMATION_TEST]: `🎯 暗記済み確認テスト (${count}問)`,
       [AppMode.SCREENING]: '🔍 全体初回スクリーニング'
     };
     this.modeBadge.textContent = (labels[this.currentMode] || '学習中') + ' ▾';
@@ -529,6 +565,43 @@ class VocabSwipeApp {
     if (this.statCountUnseen) this.statCountUnseen.textContent = unseen;
     if (this.dashCarryoverCount) this.dashCarryoverCount.textContent = `${carryovers.length} 語`;
 
+    // 定着テストボタン（3日後・7日後）の状態更新
+    const retention = engine.getRetentionStats(this.allWords);
+    if (this.retention3dSummary) {
+      this.retention3dSummary.textContent = `${retention.stage0Total}語 (受験可 ${retention.stage0ReadyCount}語)`;
+    }
+    if (this.retention7dSummary) {
+      this.retention7dSummary.textContent = `${retention.stage1Total}語 (受験可 ${retention.stage1ReadyCount}語)`;
+    }
+
+    if (this.btnStartRetention3d) {
+      if (retention.stage0ReadyCount > 0) {
+        const cnt = Math.min(retention.stage0ReadyCount, RETENTION_CONFIG.TEST_LIMIT);
+        this.btnStartRetention3d.disabled = false;
+        this.btnStartRetention3d.innerHTML = `<span>📘</span> 3日後テストを開始（${cnt}問 / 対象${retention.stage0ReadyCount}語）`;
+      } else if (retention.stage0Total > 0 && retention.stage0MinRemaining !== null) {
+        this.btnStartRetention3d.disabled = true;
+        this.btnStartRetention3d.innerHTML = `<span>🔒</span> 3日後テスト（最短あと${retention.stage0MinRemaining}日 / 待機${retention.stage0Total}語）`;
+      } else {
+        this.btnStartRetention3d.disabled = true;
+        this.btnStartRetention3d.innerHTML = '<span>🔒</span> 3日後テスト待ちの単語なし (0語)';
+      }
+    }
+
+    if (this.btnStartRetention7d) {
+      if (retention.stage1ReadyCount > 0) {
+        const cnt = Math.min(retention.stage1ReadyCount, RETENTION_CONFIG.TEST_LIMIT);
+        this.btnStartRetention7d.disabled = false;
+        this.btnStartRetention7d.innerHTML = `<span>📗</span> 7日後テストを開始（${cnt}問 / 対象${retention.stage1ReadyCount}語）`;
+      } else if (retention.stage1Total > 0 && retention.stage1MinRemaining !== null) {
+        this.btnStartRetention7d.disabled = true;
+        this.btnStartRetention7d.innerHTML = `<span>🔒</span> 7日後テスト（最短あと${retention.stage1MinRemaining}日 / 待機${retention.stage1Total}語）`;
+      } else {
+        this.btnStartRetention7d.disabled = true;
+        this.btnStartRetention7d.innerHTML = '<span>🔒</span> 7日後テスト待ちの単語なし (0語)';
+      }
+    }
+
     // 確認テストボタンの状態更新 (👑 暗記済みのみが対象)
     if (mastered === 0) {
       this.btnStartConfirmTest.disabled = true;
@@ -536,7 +609,7 @@ class VocabSwipeApp {
     } else {
       this.btnStartConfirmTest.disabled = false;
       const testCount = Math.min(mastered, 100);
-      this.btnStartConfirmTest.innerHTML = `<span>🚀</span> 👑 暗記済みから確認テスト（${testCount}問）を開始`;
+      this.btnStartConfirmTest.innerHTML = `<span>🚀</span> 👑 暗記済みから確認テスト（${testCount}問・古い順）を開始`;
     }
   }
 
@@ -545,11 +618,24 @@ class VocabSwipeApp {
     if (this.queue.length === 0) {
       if (this.allWords && this.allWords.length > 0) {
         this.cardNum.textContent = '完了';
-        this.wordText.textContent = '本日のセッション達成！🎉';
         this.phoneticText.textContent = '';
-        this.meaningText.textContent = `全${this.allWords.length}語が登録されています。お疲れ様でした！`;
+        this.phoneticText.style.display = 'none';
+        this.exampleBox.style.display = 'none';
+        this.exampleBox.innerHTML = '';
+        this.meaningContainer.style.display = 'flex';
         this.meaningContainer.classList.add('visible');
         this.progressBar.style.width = '100%';
+
+        if (this.currentMode === AppMode.DAY_STUDY) {
+          this.wordText.textContent = '日中学習の対象なし 🎉';
+          this.meaningText.textContent = '未着手・学習中の単語は0語です！「📊 全体進捗」から3日後・7日後定着テストや暗記済み確認テストに進みましょう。';
+        } else if (this.currentMode === AppMode.MORNING_TEST) {
+          this.wordText.textContent = '前日の学習単語なし';
+          this.meaningText.textContent = '前日の日中スキマ学習で勉強した単語がありません。「📊 全体進捗」から定着テスト・確認テストを進めましょう。';
+        } else {
+          this.wordText.textContent = '対象単語がありません 🎉';
+          this.meaningText.textContent = '「📊 全体進捗」から他のテストや学習を選択してください。';
+        }
         return;
       }
       this.cardNum.textContent = '0 / 0';
@@ -643,7 +729,7 @@ class VocabSwipeApp {
     this.meaningContainer.style.display = this.isRevealed ? 'flex' : 'none';
   }
 
-  handleAnswer(isPass) {
+  async handleAnswer(isPass) {
     if (this.currentIndex >= this.queue.length) return;
     const currentItem = this.queue[this.currentIndex];
 
@@ -652,9 +738,13 @@ class VocabSwipeApp {
       index: this.currentIndex,
       item: currentItem,
       prevStatus: currentItem.status,
+      prevLearnedStage: currentItem.learnedStage,
+      prevLearnedAt: currentItem.learnedAt,
+      prevMasteredAt: currentItem.masteredAt,
+      prevLastTestedAt: currentItem.lastTestedAt,
       prevCurrentRoundResult: this.currentRoundResults[currentItem.id],
       prevDeckResult: this.deck.results ? this.deck.results[currentItem.id] : undefined,
-            prevMorningResult: this.deck.morningResults ? this.deck.morningResults[currentItem.id] : undefined,
+      prevMorningResult: this.deck.morningResults ? this.deck.morningResults[currentItem.id] : undefined,
       isPass: isPass
     });
 
@@ -663,8 +753,16 @@ class VocabSwipeApp {
     this.deck.results[currentItem.id] = isPass;
     this.currentRoundResults[currentItem.id] = isPass;
 
-    // 1. 【最優先・ゼロ遅延】即座に次のカードへ進めて表示＆音声を流す
     this.currentIndex++;
+
+    // 最終問のときだけはDB保存完了を待ってから完了画面の集計へ進む
+    if (this.currentIndex >= this.queue.length) {
+      await this.persistAnswerProgress(currentItem, isPass);
+      this.showCurrentWord(true);
+      return;
+    }
+
+    // 1. 【最優先・ゼロ遅延】即座に次のカードへ進めて表示＆音声を流す
     this.showCurrentWord(true);
 
     // 2. DBへの書き込み処理は裏側で非同期に実行（UIや音声を一切待たせない）
@@ -718,15 +816,29 @@ class VocabSwipeApp {
         }
       }
 
-      // 5. 確認テストで間違えた場合の持ち越し・ステータス復元
-      if (this.currentMode === AppMode.CONFIRMATION_TEST && !lastAction.isPass) {
-        const carryovers = await db.getState('carryover_ids', []);
-        const filtered = carryovers.filter(id => id !== item.id);
-        await db.setState('carryover_ids', filtered);
-        item.status = lastAction.prevStatus || 'mastered';
-        await db.saveWord(item);
-      } else if (this.currentMode === AppMode.SCREENING) {
-        item.status = lastAction.prevStatus || 'unseen';
+      // 5. 即時DB保存を行うモード（確認テスト・定着テスト・スクリーニング）の状態復元
+      const isImmediatePersistMode =
+        this.currentMode === AppMode.CONFIRMATION_TEST ||
+        this.currentMode === AppMode.RETENTION_3D ||
+        this.currentMode === AppMode.RETENTION_7D ||
+        this.currentMode === AppMode.SCREENING;
+
+      if (isImmediatePersistMode) {
+        if (!lastAction.isPass && this.currentMode !== AppMode.SCREENING) {
+          const carryovers = await db.getState('carryover_ids', []);
+          const filtered = carryovers.filter(id => id !== item.id);
+          await db.setState('carryover_ids', filtered);
+        }
+        item.status = lastAction.prevStatus;
+        if (lastAction.prevLearnedStage !== undefined) item.learnedStage = lastAction.prevLearnedStage;
+        else delete item.learnedStage;
+        if (lastAction.prevLearnedAt !== undefined) item.learnedAt = lastAction.prevLearnedAt;
+        else delete item.learnedAt;
+        if (lastAction.prevMasteredAt !== undefined) item.masteredAt = lastAction.prevMasteredAt;
+        else delete item.masteredAt;
+        if (lastAction.prevLastTestedAt !== undefined) item.lastTestedAt = lastAction.prevLastTestedAt;
+        else delete item.lastTestedAt;
+
         await db.saveWord(item);
         syncManager.markWordDirty(item.id);
         this.updateDashboardStats();
@@ -750,12 +862,13 @@ class VocabSwipeApp {
 
   async persistAnswerProgress(currentItem, isPass) {
     const logicalDate = engine.getLogicalDate();
+    const now = Date.now();
 
     // 日中スキマ学習: 最初の1問回答時に開始時刻をセット（30分タイマースタート）
     if (this.currentMode === AppMode.DAY_STUDY) {
       const startedAt = await db.getState('day_study_started_at', null);
       if (!startedAt) {
-        await db.setState('day_study_started_at', Date.now());
+        await db.setState('day_study_started_at', now);
         this.updateTimerDisplay();
       }
       await db.setState('day_study_current_index', this.currentIndex);
@@ -767,20 +880,67 @@ class VocabSwipeApp {
       this.deck.morningResults[currentItem.id] = isPass;
       await db.setState('morning_test_current_index', this.currentIndex);
       await db.setState(`morning_deck_${logicalDate}`, this.deck);
-    } else if (this.currentMode === AppMode.CONFIRMATION_TEST) {
-      if (!isPass) {
+    } else if (this.currentMode === AppMode.RETENTION_3D) {
+      // 📘 3日後定着テスト: ◯ ➔ 7日後待ち(stage=1)、✕ ➔ 学習中(learning)へ降格
+      if (isPass) {
+        currentItem.status = 'learned';
+        currentItem.learnedStage = 1;
+        currentItem.learnedAt = now;
+      } else {
         const carryovers = await db.getState('carryover_ids', []);
         if (!carryovers.includes(currentItem.id)) {
           carryovers.unshift(currentItem.id);
           await db.setState('carryover_ids', carryovers);
         }
         currentItem.status = 'learning';
-        await db.saveWord(currentItem);
-        syncManager.markWordDirty(currentItem.id);
+        currentItem.learnedStage = 0;
       }
+      await db.saveWord(currentItem);
+      syncManager.markWordDirty(currentItem.id);
+    } else if (this.currentMode === AppMode.RETENTION_7D) {
+      // 📗 7日後定着テスト: ◯ ➔ 👑 暗記済み(mastered)へ昇格、✕ ➔ 学習中(learning)へ降格
+      if (isPass) {
+        currentItem.status = 'mastered';
+        currentItem.learnedStage = 2;
+        currentItem.masteredAt = now;
+        currentItem.lastTestedAt = now;
+      } else {
+        const carryovers = await db.getState('carryover_ids', []);
+        if (!carryovers.includes(currentItem.id)) {
+          carryovers.unshift(currentItem.id);
+          await db.setState('carryover_ids', carryovers);
+        }
+        currentItem.status = 'learning';
+        currentItem.learnedStage = 0;
+      }
+      await db.saveWord(currentItem);
+      syncManager.markWordDirty(currentItem.id);
+    } else if (this.currentMode === AppMode.CONFIRMATION_TEST) {
+      // 🎯 暗記済み確認テスト: ◯ ➔ 最終テスト日時を更新、✕ ➔ 学習中へ降格＆持ち越し
+      if (isPass) {
+        currentItem.lastTestedAt = now;
+      } else {
+        const carryovers = await db.getState('carryover_ids', []);
+        if (!carryovers.includes(currentItem.id)) {
+          carryovers.unshift(currentItem.id);
+          await db.setState('carryover_ids', carryovers);
+        }
+        currentItem.status = 'learning';
+        currentItem.learnedStage = 0;
+        currentItem.lastTestedAt = now;
+      }
+      await db.saveWord(currentItem);
+      syncManager.markWordDirty(currentItem.id);
     } else if (this.currentMode === AppMode.SCREENING) {
       // スクリーニング: ◯なら即座に完全暗記済み(mastered)へ、✕なら学習中(learning)へ
-      currentItem.status = isPass ? 'mastered' : 'learning';
+      if (isPass) {
+        currentItem.status = 'mastered';
+        currentItem.masteredAt = now;
+        currentItem.lastTestedAt = now;
+      } else {
+        currentItem.status = 'learning';
+        currentItem.learnedStage = 0;
+      }
       await db.saveWord(currentItem);
       syncManager.markWordDirty(currentItem.id);
       
@@ -795,6 +955,7 @@ class VocabSwipeApp {
     this.updateUndoButtonState();
     this.progressBar.style.width = '100%';
     this.completeOverlay.style.display = 'flex';
+    this.btnNextSession.onclick = null;
 
     if (this.currentMode === AppMode.DAY_STUDY) {
       // 日中スキマ学習: 間違えた単語を抽出
@@ -815,7 +976,7 @@ class VocabSwipeApp {
         this.timerIndicator.style.display = 'inline-flex';
         this.btnNextSession.textContent = `間違えた ${failedWords.length} 語のみをやる`;
         this.btnResetFull.style.display = 'block';
-        this.btnResetFull.textContent = '100問を最初からやり直す';
+        this.btnResetFull.textContent = `本日の ${this.deck.wordIds.length} 問を最初からやり直す`;
 
         await db.setState('day_study_round_failed_ids', failedWords.map(w => w.id));
       } else {
@@ -843,6 +1004,7 @@ class VocabSwipeApp {
 
     if (this.currentMode === AppMode.SCREENING) {
       const results = this.deck.results || {};
+      const now = Date.now();
       let knownCount = 0;
       let unknownCount = 0;
 
@@ -853,9 +1015,12 @@ class VocabSwipeApp {
         if (w) {
           if (isPass) {
             w.status = 'mastered';
+            w.masteredAt = w.masteredAt || now;
+            w.lastTestedAt = w.lastTestedAt || now;
             knownCount++;
           } else {
             w.status = 'learning';
+            w.learnedStage = 0;
             unknownCount++;
           }
           await db.saveWord(w);
@@ -865,7 +1030,7 @@ class VocabSwipeApp {
 
       this.completeIcon.textContent = '🎉';
       this.completeTitle.textContent = 'スクリーニング完了！';
-      this.completeDesc.innerHTML = `知っている単語 <strong>${knownCount}</strong> 語を【暗記済み】へ移動しました！<br>知らない単語 <strong>${unknownCount}</strong> 語が日々の100問デッキで集中的に出題されます。`;
+      this.completeDesc.innerHTML = `知っている単語 <strong>${knownCount}</strong> 語を【暗記済み】へ移動しました！<br>知らない単語 <strong>${unknownCount}</strong> 語が日々のスキマ学習デッキで集中的に出題されます。`;
 
       this.btnNextSession.textContent = '日中スキマ学習へ進む';
 
@@ -888,6 +1053,52 @@ class VocabSwipeApp {
       return;
     }
 
+    if (this.currentMode === AppMode.RETENTION_3D || this.currentMode === AppMode.RETENTION_7D) {
+      const is3d = this.currentMode === AppMode.RETENTION_3D;
+      const failedIds = [];
+      const passedIds = [];
+      for (const [widStr, ok] of Object.entries(this.deck.results || {})) {
+        if (!ok) failedIds.push(parseInt(widStr, 10));
+        else passedIds.push(parseInt(widStr, 10));
+      }
+
+      await this.updateDashboardStats();
+      syncManager.sync();
+
+      const stats = engine.getRetentionStats(this.allWords);
+      const remainingReady = is3d ? stats.stage0ReadyCount : stats.stage1ReadyCount;
+
+      this.completeIcon.textContent = is3d ? '📘' : '👑';
+      this.completeTitle.textContent = is3d ? '3日後定着テスト完了！' : '7日後定着テスト完了！';
+      if (is3d) {
+        this.completeDesc.innerHTML = `📗 <strong>${passedIds.length}</strong> 語が【7日後テスト待ち】へ昇格！<br>🔥 間違えた <strong>${failedIds.length}</strong> 語は【学習中】へ戻りました。`;
+      } else {
+        this.completeDesc.innerHTML = `👑 <strong>${passedIds.length}</strong> 語が【暗記済み（完全定着）】へ昇格！<br>🔥 間違えた <strong>${failedIds.length}</strong> 語は【学習中】へ戻りました。`;
+      }
+
+      if (failedIds.length > 0) {
+        const failedWords = failedIds.map(id => this.allWords.find(w => w.id === id)).filter(Boolean);
+        this.wrongWordsSection.style.display = 'flex';
+        this.wrongWordsCount.textContent = `${failedWords.length} 語`;
+        this.renderWrongWordsList(failedWords);
+      } else {
+        this.wrongWordsSection.style.display = 'none';
+      }
+
+      if (remainingReady > 0) {
+        const nextCnt = Math.min(remainingReady, RETENTION_CONFIG.TEST_LIMIT);
+        this.btnNextSession.textContent = is3d
+          ? `📘 続けて3日後テスト（${nextCnt}問 / 残${remainingReady}語）`
+          : `📗 続けて7日後テスト（${nextCnt}問 / 残${remainingReady}語）`;
+        this.btnResetFull.style.display = 'block';
+        this.btnResetFull.textContent = '📊 全体進捗へ戻る';
+      } else {
+        this.btnNextSession.textContent = '📊 全体進捗へ戻る';
+        this.btnResetFull.style.display = 'none';
+      }
+      return;
+    }
+
     if (this.currentMode === AppMode.CONFIRMATION_TEST) {
       const failed = [];
       const passed = [];
@@ -897,17 +1108,26 @@ class VocabSwipeApp {
       }
 
       this.completeIcon.textContent = '🎯';
-      this.completeTitle.textContent = '実力テスト完了！';
-      this.completeDesc.innerHTML = `正解: <strong>${passed.length}</strong> 問<br>間違えた <strong>${failed.length}</strong> 語は明日の100単語デッキに組み込みました！`;
-      this.btnNextSession.textContent = '☀️ 日中スキマ学習へ進む';
+      this.completeTitle.textContent = '暗記済み確認テスト完了！';
+      this.completeDesc.innerHTML = `正解: <strong>${passed.length}</strong> 問（確認日時を更新しました）<br>間違えた <strong>${failed.length}</strong> 語は【学習中】へ戻しました。`;
+
+      if (failed.length > 0) {
+        const failedWords = failed.map(id => this.allWords.find(w => w.id === id)).filter(Boolean);
+        this.wrongWordsSection.style.display = 'flex';
+        this.wrongWordsCount.textContent = `${failedWords.length} 語`;
+        this.renderWrongWordsList(failedWords);
+      } else {
+        this.wrongWordsSection.style.display = 'none';
+      }
+
+      this.btnNextSession.textContent = '📊 全体進捗へ戻る';
       await this.updateDashboardStats();
+      syncManager.sync();
 
     } else if (this.currentMode === AppMode.MORNING_TEST) {
       const failedIds = [];
       const passedIds = [];
-      const reviewSet = new Set(this.deck.reviewWordIds || []);
-
-      let promotedToMastered = 0;
+      const now = Date.now();
       let promotedToLearned = 0;
 
       for (const [widStr, ok] of Object.entries(this.deck.morningResults || {})) {
@@ -917,21 +1137,18 @@ class VocabSwipeApp {
 
         if (ok) {
           passedIds.push(wid);
-          if (reviewSet.has(wid)) {
-            // 抜き打ち20問に合格！ ➔ 👑 暗記済み (完全定着) へ昇格！
-            w.status = 'mastered';
-            promotedToMastered++;
-          } else {
-            // 昨日の単語に合格！ ➔ 📘 学習済み (1次合格) へ昇格！
-            w.status = 'learned';
-            promotedToLearned++;
-          }
+          // 前日の日中スキマ学習に合格 ➔ 📘 学習済み（3日後定着テスト待ち）へ昇格
+          w.status = 'learned';
+          w.learnedStage = 0;
+          w.learnedAt = now;
+          promotedToLearned++;
           await db.saveWord(w);
           syncManager.markWordDirty(w.id);
         } else {
-          // 不正解 ➔ 🔥 学習中 (learning) に転落し、今日のデッキへ持ち越し
+          // 不正解 ➔ 🔥 学習中 (learning) に転落し、本日のデッキへ持ち越し
           failedIds.push(wid);
           w.status = 'learning';
+          w.learnedStage = 0;
           await db.saveWord(w);
           syncManager.markWordDirty(w.id);
         }
@@ -940,7 +1157,7 @@ class VocabSwipeApp {
       // 1. 持ち越し（✕だった単語）を保存
       await db.setState('carryover_ids', failedIds);
 
-      // 2. 本日の日中スキマ学習デッキを完全再生成！
+      // 2. 本日の日中スキマ学習デッキを再生成（水増し無し）
       const logicalDate = engine.getLogicalDate();
       this.deck = engine.generateDailyDeck(this.allWords, failedIds, null);
       await db.setState(`deck_${logicalDate}`, this.deck);
@@ -963,8 +1180,10 @@ class VocabSwipeApp {
 
       this.completeIcon.textContent = '🌅';
       this.completeTitle.textContent = '朝のテスト完了！';
-      this.completeDesc.innerHTML = `👑 <strong>${promotedToMastered}</strong> 語が【暗記済み（完全定着）】へ昇格！<br>📘 <strong>${promotedToLearned}</strong> 語が【学習済み（1次合格）】へ昇格！<br>⚠️ <strong>${failedIds.length}</strong> 語を本日の100問デッキへ持ち越し。<br><br>🔥 <strong>連続学習ストリーク: ${currentStreak}日目達成！</strong>`;
-      this.btnNextSession.textContent = '☀️ 本日の日中スキマ学習を始める';
+      this.completeDesc.innerHTML = `📘 <strong>${promotedToLearned}</strong> 語が【学習済み（3日後テスト待ち）】へ昇格！<br>⚠️ <strong>${failedIds.length}</strong> 語を本日の日中スキマ学習へ持ち越し。<br><br>🔥 <strong>連続学習ストリーク: ${currentStreak}日目達成！</strong>`;
+      this.btnNextSession.textContent = this.deck.wordIds.length > 0
+        ? `☀️ 本日の日中スキマ学習（${this.deck.wordIds.length}語）を始める`
+        : '📊 全体進捗へ進む';
 
       // 間違えた単語（持ち越し単語）を一覧表示
       if (failedIds.length > 0) {
@@ -977,6 +1196,7 @@ class VocabSwipeApp {
       }
 
       await this.updateDashboardStats();
+      syncManager.sync();
     } else {
       this.completeIcon.textContent = '🎉';
       this.completeTitle.textContent = 'セッション完了！';
@@ -1163,6 +1383,10 @@ class VocabSwipeApp {
           this.modeModal.classList.remove('open');
           if (selectedMode === AppMode.SCREENING) {
             await this.startScreeningMode();
+          } else if (selectedMode === AppMode.RETENTION_3D) {
+            await this.startRetentionTest(0);
+          } else if (selectedMode === AppMode.RETENTION_7D) {
+            await this.startRetentionTest(1);
           } else {
             this.currentMode = selectedMode;
             await this.setupDeck();
@@ -1180,6 +1404,14 @@ class VocabSwipeApp {
 
     this.tabBtnStudy.addEventListener('click', () => this.switchView('study'));
     this.tabBtnProgress.addEventListener('click', () => this.switchView('progress'));
+
+    // 定着テスト開始ボタン（3日後・7日後）
+    if (this.btnStartRetention3d) {
+      this.btnStartRetention3d.addEventListener('click', () => this.startRetentionTest(0));
+    }
+    if (this.btnStartRetention7d) {
+      this.btnStartRetention7d.addEventListener('click', () => this.startRetentionTest(1));
+    }
 
     // 確認テスト開始ボタン
     this.btnStartConfirmTest.addEventListener('click', () => this.startConfirmationTest());
@@ -1222,19 +1454,36 @@ class VocabSwipeApp {
     });
 
     this.btnNextSession.addEventListener('click', async () => {
-      if (this.currentMode === AppMode.CONFIRMATION_TEST) {
-        // 実力確認テスト完了時: 日中スキマ学習へ移行
-        this.currentMode = AppMode.DAY_STUDY;
+      if (this.currentMode === AppMode.RETENTION_3D || this.currentMode === AppMode.RETENTION_7D) {
+        const stage = this.currentMode === AppMode.RETENTION_3D ? 0 : 1;
+        this.allWords = await db.getAllWords();
+        const stats = engine.getRetentionStats(this.allWords);
+        const remainingReady = stage === 0 ? stats.stage0ReadyCount : stats.stage1ReadyCount;
         this.completeOverlay.style.display = 'none';
-        await this.setupDeck();
+        if (remainingReady > 0) {
+          await this.startRetentionTest(stage);
+        } else {
+          this.switchView('progress');
+        }
+        return;
+      }
+
+      if (this.currentMode === AppMode.CONFIRMATION_TEST) {
+        // 暗記済み確認テスト完了時: 全体進捗へ戻る
+        this.completeOverlay.style.display = 'none';
+        this.switchView('progress');
         return;
       }
 
       if (this.currentMode === AppMode.MORNING_TEST) {
-        // 朝テスト完了時: 自動的に本日の日中スキマ学習へ移行
-        this.currentMode = AppMode.DAY_STUDY;
+        // 朝テスト完了時: 日中スキマ学習の対象があれば移行、無ければ全体進捗へ
         this.completeOverlay.style.display = 'none';
-        await this.setupDeck();
+        if (this.deck && this.deck.wordIds && this.deck.wordIds.length > 0) {
+          this.currentMode = AppMode.DAY_STUDY;
+          await this.setupDeck();
+        } else {
+          this.switchView('progress');
+        }
         return;
       }
 
@@ -1265,7 +1514,12 @@ class VocabSwipeApp {
 
     if (this.btnResetFull) {
       this.btnResetFull.addEventListener('click', async () => {
-        if (confirm('本日の100問を最初からやり直しますか？')) {
+        if (this.currentMode === AppMode.RETENTION_3D || this.currentMode === AppMode.RETENTION_7D) {
+          this.completeOverlay.style.display = 'none';
+          this.switchView('progress');
+          return;
+        }
+        if (confirm('本日の単語を最初からやり直しますか？')) {
           await this.resetDayStudySession(false);
         }
       });
@@ -1273,7 +1527,7 @@ class VocabSwipeApp {
 
     if (this.headerTimerBadge) {
       this.headerTimerBadge.addEventListener('click', async () => {
-        if (confirm('30分タイマーと本日の100問をリセットして最初から学習しますか？')) {
+        if (confirm('30分タイマーと本日の学習をリセットして最初からやり直しますか？')) {
           await this.resetDayStudySession(false);
         }
       });

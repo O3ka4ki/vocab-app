@@ -3,10 +3,18 @@
  */
 
 export const AppMode = {
-  DAY_STUDY: 'day_study',         // ☀️ 日中スキマ学習 (100語)
-  MORNING_TEST: 'morning_test',   // 🌅 翌朝の復習テスト (120語)
-  CONFIRMATION_TEST: 'confirm_test', // 🎯 実力確認テスト (100問)
-  SCREENING: 'screening'          // 🔍 全体初回スクリーニング
+  DAY_STUDY: 'day_study',           // ☀️ 日中スキマ学習 (最大100語・水増し無し)
+  MORNING_TEST: 'morning_test',     // 🌅 翌朝の復習テスト (前日分のみ)
+  RETENTION_3D: 'retention_3d',     // 📘 3日後定着テスト (最大50問)
+  RETENTION_7D: 'retention_7d',     // 📗 7日後定着テスト (最大50問)
+  CONFIRMATION_TEST: 'confirm_test', // 🎯 暗記済み確認テスト (古い順100問→ランダム)
+  SCREENING: 'screening'            // 🔍 全体初回スクリーニング
+};
+
+export const RETENTION_CONFIG = {
+  STAGE_3D_DAYS: 3,
+  STAGE_7D_DAYS: 7,
+  TEST_LIMIT: 50
 };
 
 export class MethodEngine {
@@ -33,6 +41,19 @@ export class MethodEngine {
     return `${y}-${m}-${d}`;
   }
 
+  /**
+   * 基準タイムスタンプから現在までの論理経過日数を算出（午前3時区切り）
+   * タイムスタンプ未設定の既存データは十分経過済み(9999日)とみなす
+   */
+  getLogicalDaysDiff(fromTimestamp, now = new Date()) {
+    if (!fromTimestamp) return 9999;
+    const fromStr = this.getLogicalDate(new Date(fromTimestamp));
+    const toStr = this.getLogicalDate(now);
+    const fromDay = new Date(`${fromStr}T00:00:00Z`).getTime();
+    const toDay = new Date(`${toStr}T00:00:00Z`).getTime();
+    return Math.floor((toDay - fromDay) / (24 * 60 * 60 * 1000));
+  }
+
   getLogicalDayOfWeek(now = new Date()) {
     const shifted = new Date(now.getTime() - 3 * 60 * 60 * 1000);
     return shifted.getDay();
@@ -44,53 +65,61 @@ export class MethodEngine {
     return AppMode.DAY_STUDY;
   }
 
+  /**
+   * ☀️ 日中スキマ学習デッキを生成 (最大100語・水増し無し)
+   * 対象: 持ち越し + 未着手(unseen/new) + 学習中(learning) のみ
+   * ※ 学習済み(learned) や 暗記済み(mastered) からの水増し補充は行わない
+   */
   generateDailyDeck(allWords, carryoverIds = [], existingDeck = null) {
     const logicalDate = this.getLogicalDate();
     const wordMap = new Map(allWords.map(w => [w.id, w]));
 
+    const isEligibleForDayStudy = (w) => {
+      return w && w.status !== 'weekly_pending' && w.status !== 'learned' && w.status !== 'mastered';
+    };
+
     // 既存デッキが DAY_STUDY かつ 今日の日付の場合のみ再利用
     if (existingDeck && existingDeck.date === logicalDate && existingDeck.mode === AppMode.DAY_STUDY) {
-      // 合格済み単語を除外
-      let activeIds = (existingDeck.wordIds || []).filter(id => {
-        const w = wordMap.get(id);
-        return w && w.status !== 'weekly_pending' && w.status !== 'learned' && w.status !== 'mastered';
-      });
+      // 合格済み・暗記済み単語を除外
+      let activeIds = (existingDeck.wordIds || []).filter(id => isEligibleForDayStudy(wordMap.get(id)));
+
+      // 持ち越しに追加された単語があれば先頭側に組み込む（最大100語まで）
+      const activeSet = new Set(activeIds);
+      for (const cid of carryoverIds) {
+        if (activeIds.length >= this.DAILY_LIMIT) break;
+        const w = wordMap.get(cid);
+        if (isEligibleForDayStudy(w) && !activeSet.has(cid)) {
+          activeIds.push(cid);
+          activeSet.add(cid);
+        }
+      }
 
       // 100語を超えている場合は100語にカット
       if (activeIds.length > this.DAILY_LIMIT) {
         activeIds = activeIds.slice(0, this.DAILY_LIMIT);
       }
 
-      // 100語未満の場合は補充して必ず100語きっかりにする
+      // 100語未満の場合は「未着手 → 学習中」の範囲内でのみ補充（水増し無し）
       if (activeIds.length < this.DAILY_LIMIT) {
         const usedSet = new Set(activeIds);
 
-        // ① 未着手(unseen)から補充
+        // ① 未着手(unseen/new)から補充
         const unseen = allWords.filter(w => (!w.status || w.status === 'unseen' || w.status === 'new') && !usedSet.has(w.id));
         const needed1 = this.DAILY_LIMIT - activeIds.length;
         const newIds = unseen.slice(0, needed1).map(w => w.id);
         activeIds.push(...newIds);
         newIds.forEach(id => usedSet.add(id));
 
-        // ② 未着手が足りなければ、学習中(learning)から補充！
+        // ② 未着手が足りなければ、学習中(learning)から補充
         if (activeIds.length < this.DAILY_LIMIT) {
           const needed2 = this.DAILY_LIMIT - activeIds.length;
           const learningWords = allWords.filter(w => w.status === 'learning' && !usedSet.has(w.id));
           this.shuffle(learningWords);
           const addIds = learningWords.slice(0, needed2).map(w => w.id);
           activeIds.push(...addIds);
-          addIds.forEach(id => usedSet.add(id));
-        }
-
-        // ③ それでも足りなければ、暗記済み(mastered)以外の全単語から補充！
-        if (activeIds.length < this.DAILY_LIMIT) {
-          const needed3 = this.DAILY_LIMIT - activeIds.length;
-          const candidateWords = allWords.filter(w => w.status !== 'mastered' && !usedSet.has(w.id));
-          this.shuffle(candidateWords);
-          const addFinal = candidateWords.slice(0, needed3).map(w => w.id);
-          activeIds.push(...addFinal);
         }
       }
+
       existingDeck.wordIds = activeIds;
       return existingDeck;
     }
@@ -102,13 +131,13 @@ export class MethodEngine {
     for (const cid of carryoverIds) {
       if (selectedIds.length >= this.DAILY_LIMIT) break;
       const w = wordMap.get(cid);
-      if (w && w.status !== 'weekly_pending' && w.status !== 'learned' && w.status !== 'mastered') {
+      if (isEligibleForDayStudy(w) && !usedSet.has(cid)) {
         selectedIds.push(cid);
         usedSet.add(cid);
       }
     }
 
-    // 2. 新規・未着手単語（unseen）から補充
+    // 2. 新規・未着手単語（unseen/new）から補充
     if (selectedIds.length < this.DAILY_LIMIT) {
       const needed1 = this.DAILY_LIMIT - selectedIds.length;
       const unseen = allWords.filter(w => (!w.status || w.status === 'unseen' || w.status === 'new') && !usedSet.has(w.id));
@@ -117,26 +146,16 @@ export class MethodEngine {
       newIds.forEach(id => usedSet.add(id));
     }
 
-    // 3. 【バグ修正】未着手単語が足りない場合は、学習中（learning）から100語きっかりになるまで補充！
+    // 3. 未着手単語が足りない場合は、学習中（learning）から補充（水増し無し）
     if (selectedIds.length < this.DAILY_LIMIT) {
       const needed2 = this.DAILY_LIMIT - selectedIds.length;
       const learningWords = allWords.filter(w => w.status === 'learning' && !usedSet.has(w.id));
       this.shuffle(learningWords);
       const addIds = learningWords.slice(0, needed2).map(w => w.id);
       selectedIds.push(...addIds);
-      addIds.forEach(id => usedSet.add(id));
     }
 
-    // 4. それでも100語未満なら、暗記済み(mastered)以外の全単語から補充！
-    if (selectedIds.length < this.DAILY_LIMIT) {
-      const needed3 = this.DAILY_LIMIT - selectedIds.length;
-      const candidateWords = allWords.filter(w => w.status !== 'mastered' && !usedSet.has(w.id));
-      this.shuffle(candidateWords);
-      const addFinal = candidateWords.slice(0, needed3).map(w => w.id);
-      selectedIds.push(...addFinal);
-    }
-
-    // 持ち越し＋学習中などの100語をシャッフル
+    // 選ばれた単語をシャッフル
     this.shuffle(selectedIds);
 
     return {
@@ -148,13 +167,10 @@ export class MethodEngine {
   }
 
   /**
-   * これまでに覚えた単語から100問の確認テストデッキを生成
-   */
-  /**
    * 🌅 翌朝の復習テストデッキの生成
-   * 内訳: 昨日の単語(約100問) + 過去の「学習済み」から抜き打ち復習(最大20問)
+   * 内訳: 前日の日中スキマ学習で勉強した単語のみ（水増し・抜き打ち無し）
    */
-  generateMorningDeck(allWords, yesterdayDeck = null, todayDeck = null, reviewLimit = 20) {
+  generateMorningDeck(allWords, yesterdayDeck = null, todayDeck = null) {
     const logicalDate = this.getLogicalDate();
     const wordMap = new Map(allWords.map(w => [w.id, w]));
     let baseWordIds = [];
@@ -165,43 +181,119 @@ export class MethodEngine {
       baseWordIds = [...todayDeck.wordIds];
     }
 
-    // baseWordIds は必ず最大100問に制限
-    baseWordIds = baseWordIds.slice(0, 100);
-
-    // もし昨日の単語が100問に満たない場合は、学習中・未着手単語から100問まで補充
-    if (baseWordIds.length < 100) {
-      const needed = 100 - baseWordIds.length;
-      const usedSet = new Set(baseWordIds);
-      const candidates = allWords.filter(w => w.status !== 'mastered' && !usedSet.has(w.id));
-      const addIds = candidates.slice(0, needed).map(w => w.id);
-      baseWordIds.push(...addIds);
-    }
-
-    // 過去の「学習済み (learned / weekly_pending)」単語から抜き打ち20問を抽出
-    const baseSet = new Set(baseWordIds);
-    const learnedPool = allWords.filter(w => (w.status === 'learned' || w.status === 'weekly_pending') && !baseSet.has(w.id));
-    
-    let reviewIds = [];
-    if (learnedPool.length > 0) {
-      const shuffledLearned = this.shuffle([...learnedPool.map(w => w.id)]);
-      reviewIds = shuffledLearned.slice(0, reviewLimit);
-    }
-
-    // 昨日の100問 + 抜き打ち20問 ＝ 計120問
-    const combinedIds = [...baseWordIds, ...reviewIds];
-    this.shuffle(combinedIds);
+    // 存在する単語IDのみに絞り、最大100問に制限
+    baseWordIds = baseWordIds.filter(id => wordMap.has(id)).slice(0, this.DAILY_LIMIT);
+    this.shuffle(baseWordIds);
 
     return {
       date: logicalDate,
       mode: AppMode.MORNING_TEST,
-      wordIds: combinedIds,
-      reviewWordIds: reviewIds, // 抜き打ち20問の単語IDセット
+      wordIds: baseWordIds,
+      reviewWordIds: [],
       morningResults: {}
     };
   }
 
   /**
+   * 📘 学習済み・定着テスト（3日後・7日後）の待機＆受験可能統計を計算
+   */
+  getRetentionStats(allWords, now = new Date()) {
+    const stage0Pool = [];
+    const stage0Ready = [];
+    let stage0MinRemaining = null;
+
+    const stage1Pool = [];
+    const stage1Ready = [];
+    let stage1MinRemaining = null;
+
+    for (const w of allWords) {
+      if (w.status !== 'learned' && w.status !== 'weekly_pending') continue;
+      const stage = w.learnedStage || 0;
+      const refTime = w.learnedAt || w.updatedAt || 0;
+      const elapsedDays = this.getLogicalDaysDiff(refTime, now);
+
+      if (stage === 0) {
+        stage0Pool.push(w);
+        if (elapsedDays >= RETENTION_CONFIG.STAGE_3D_DAYS) {
+          stage0Ready.push(w);
+        } else {
+          const rem = RETENTION_CONFIG.STAGE_3D_DAYS - elapsedDays;
+          if (stage0MinRemaining === null || rem < stage0MinRemaining) {
+            stage0MinRemaining = rem;
+          }
+        }
+      } else {
+        stage1Pool.push(w);
+        if (elapsedDays >= RETENTION_CONFIG.STAGE_7D_DAYS) {
+          stage1Ready.push(w);
+        } else {
+          const rem = RETENTION_CONFIG.STAGE_7D_DAYS - elapsedDays;
+          if (stage1MinRemaining === null || rem < stage1MinRemaining) {
+            stage1MinRemaining = rem;
+          }
+        }
+      }
+    }
+
+    return {
+      stage0Total: stage0Pool.length,
+      stage0ReadyCount: stage0Ready.length,
+      stage0MinRemaining,
+      stage1Total: stage1Pool.length,
+      stage1ReadyCount: stage1Ready.length,
+      stage1MinRemaining
+    };
+  }
+
+  /**
+   * 📘📗 学習済み・定着テストデッキを生成 (3日後 / 7日後、各最大50問)
+   * 対象期間を経過した単語を最も古いものから順に最大50問抽出し、出題順をシャッフルする
+   */
+  generateRetentionTestDeck(allWords, stage = 0, limit = RETENTION_CONFIG.TEST_LIMIT, now = new Date()) {
+    const requiredDays = stage === 0 ? RETENTION_CONFIG.STAGE_3D_DAYS : RETENTION_CONFIG.STAGE_7D_DAYS;
+    const mode = stage === 0 ? AppMode.RETENTION_3D : AppMode.RETENTION_7D;
+
+    const eligible = allWords.filter(w => {
+      if (w.status !== 'learned' && w.status !== 'weekly_pending') return false;
+      const wStage = w.learnedStage || 0;
+      if (stage === 0 ? wStage !== 0 : wStage < 1) return false;
+      const refTime = w.learnedAt || w.updatedAt || 0;
+      return this.getLogicalDaysDiff(refTime, now) >= requiredDays;
+    });
+
+    if (eligible.length === 0) {
+      return {
+        date: this.getLogicalDate(now),
+        mode,
+        stage,
+        wordIds: [],
+        results: {}
+      };
+    }
+
+    // 一番古いものから順にソート
+    eligible.sort((a, b) => {
+      const timeA = a.learnedAt || a.updatedAt || 0;
+      const timeB = b.learnedAt || b.updatedAt || 0;
+      return timeA !== timeB ? timeA - timeB : a.id - b.id;
+    });
+
+    // 古い順に最大50問を選び、出題順をシャッフル
+    const selectedIds = eligible.slice(0, limit).map(w => w.id);
+    this.shuffle(selectedIds);
+
+    return {
+      date: this.getLogicalDate(now),
+      mode,
+      stage,
+      wordIds: selectedIds,
+      results: {}
+    };
+  }
+
+  /**
    * 🎯 暗記済み確認テストデッキを生成 (👑 暗記済みのみが対象)
+   * 最も古いもの（最終テスト/暗記日時が古い順）から100問を選び、そこからランダム順で出題
    */
   generateConfirmationTestDeck(allWords, limit = 100) {
     const pool = allWords.filter(w => w.status === 'mastered');
@@ -214,10 +306,17 @@ export class MethodEngine {
       };
     }
 
-    const ids = pool.map(w => w.id);
-    this.shuffle(ids);
+    // 一番古いものから順にソート（最終テスト日時 → 暗記日時 → 更新日時 → ID）
+    const getOrderTime = (w) => w.lastTestedAt || w.masteredAt || w.updatedAt || 0;
+    pool.sort((a, b) => {
+      const diff = getOrderTime(a) - getOrderTime(b);
+      return diff !== 0 ? diff : a.id - b.id;
+    });
 
-    const selectedIds = ids.slice(0, limit);
+    // 一番古い順に最大100問を選び、出題順をランダムにシャッフル
+    const selectedIds = pool.slice(0, limit).map(w => w.id);
+    this.shuffle(selectedIds);
+
     return {
       date: this.getLogicalDate(),
       mode: AppMode.CONFIRMATION_TEST,
