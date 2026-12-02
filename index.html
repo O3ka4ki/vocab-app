@@ -6,7 +6,7 @@
   <title>VocabSwipe - 100単語スワイプ学習</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#090d16">
-  <link rel="stylesheet" href="css/style.css?v=55">
+  <link rel="stylesheet" href="css/style.css?v=56">
 </head>
 <body>
 
@@ -37,6 +37,9 @@
         <button class="sound-chip-btn" id="btn-sound-ja" title="めくり時日本語読み上げ (ON/OFF)">
           <span class="sound-chip-icon" id="sound-icon-ja">🔊</span>
           <span class="sound-chip-label">日</span>
+        </button>
+        <button class="sound-chip-btn boost-chip-btn" id="btn-sound-boost" title="音量ブースト切替 (標準 / 大 / 音楽 / 最大)">
+          <span class="sound-chip-label" id="sound-boost-label">音楽</span>
         </button>
       </div>
       <span class="streak-badge" id="header-streak-badge" title="連続学習日数">🔥 <span id="header-streak-text">0日連続</span></span>
@@ -335,7 +338,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=55"></script>
+  <script type="module" src="js/app.js?v=56"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let refreshing = false;
@@ -346,7 +349,7 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=55').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=56').then((reg) => {
           reg.update();
         }).catch(() => {});
       });

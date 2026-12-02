@@ -85,6 +85,8 @@ class VocabSwipeApp {
     this.soundIconEn = document.getElementById('sound-icon-en');
     this.btnSoundJa = document.getElementById('btn-sound-ja');
     this.soundIconJa = document.getElementById('sound-icon-ja');
+    this.btnSoundBoost = document.getElementById('btn-sound-boost');
+    this.soundBoostLabel = document.getElementById('sound-boost-label');
     this.headerTimerBadge = document.getElementById('header-timer-badge');
     this.headerTimerText = document.getElementById('header-timer-text');
 
@@ -173,6 +175,13 @@ class VocabSwipeApp {
     }
     if (this.zoneAudioIcon) {
       this.zoneAudioIcon.textContent = soundEn ? '🔊' : '🔈';
+    }
+    if (this.btnSoundBoost && this.soundBoostLabel) {
+      const preset = speechService.getBoostPreset();
+      this.soundBoostLabel.textContent = preset.label;
+      this.btnSoundBoost.classList.toggle('boost-max', preset.level === 4);
+      this.btnSoundBoost.classList.toggle('boost-low', preset.level === 1);
+      this.btnSoundBoost.title = `音量ブースト: ${preset.label} (タップで切替: 標準/大/音楽/最大)`;
     }
   }
 
@@ -857,8 +866,16 @@ class VocabSwipeApp {
 
     this.completeOverlay.style.display = 'none';
 
+    // 現在および次の3単語のMP3音声を先読みデコード（ゼロ遅延再生用）
+    for (let offset = 0; offset <= 3; offset++) {
+      const nextWord = this.queue[this.currentIndex + offset];
+      if (nextWord && nextWord.id) {
+        speechService.prefetchWord(nextWord.id);
+      }
+    }
+
     if (autoSpeak && item && item.word) {
-      speechService.speakEnglish(item.word);
+      speechService.speakEnglish(item.word, false, item.id);
     }
   }
 
@@ -869,12 +886,12 @@ class VocabSwipeApp {
     if (this.isRevealed) {
       // めくった瞬間（英語面→日本語面）に日本語の意味を発話
       if (item && item.meaning) {
-        speechService.speakJapanese(item.meaning);
+        speechService.speakJapanese(item.meaning, false, item.id);
       }
     } else {
       // 英語の面に戻したときにも英語音声を再生
       if (item && item.word) {
-        speechService.speakEnglish(item.word);
+        speechService.speakEnglish(item.word, false, item.id);
       }
     }
 
@@ -1380,7 +1397,7 @@ class VocabSwipeApp {
       const audioBtn = item.querySelector('.btn-mini-audio');
       audioBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        speechService.speakEnglish(w.word, true);
+        speechService.speakEnglish(w.word, true, w.id);
       });
       this.wrongWordsList.appendChild(item);
     });
@@ -1649,13 +1666,25 @@ class VocabSwipeApp {
       });
     }
 
+    if (this.btnSoundBoost) {
+      this.btnSoundBoost.addEventListener('click', () => {
+        speechService.cycleBoostLevel();
+        this.updateSoundUI();
+        // 音量変化をその場で確認できるよう現在の単語を再生
+        const item = this.queue[this.currentIndex];
+        if (item && item.word) {
+          speechService.speakEnglish(item.word, true, item.id);
+        }
+      });
+    }
+
     this.btnAudio.addEventListener('click', (e) => {
       e.stopPropagation();
       const item = this.queue[this.currentIndex];
       if (!item) return;
 
       // 手動でタップした場合は設定に関わらず英語音声を強制再生
-      speechService.speakEnglish(item.word, true);
+      speechService.speakEnglish(item.word, true, item.id);
     });
 
     window.addEventListener('keydown', (e) => {
