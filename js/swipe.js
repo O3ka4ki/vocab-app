@@ -30,6 +30,9 @@ export class SwipeController {
     this.card.addEventListener('pointerdown', (e) => {
       speechService.unlock();
 
+      // 画面左端(28px以内)からのスワイプはデバイスの「戻る」ジェスチャーに譲る
+      if (e.clientX <= 28) return;
+
       // 音声再生ボタンクリック時はカードスワイプを無効化
       if (e.target.closest('.btn-audio')) return;
 

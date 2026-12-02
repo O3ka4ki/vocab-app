@@ -6,9 +6,15 @@
   <title>VocabSwipe - 100単語スワイプ学習</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#090d16">
-  <link rel="stylesheet" href="css/style.css?v=54">
+  <link rel="stylesheet" href="css/style.css?v=55">
 </head>
 <body>
+
+  <!-- Pocket Mode Long-Press Unlock Bar (Shown only in Pocket Mode) -->
+  <div class="pocket-unlock-bar" id="pocket-unlock-bar" title="1.2秒長押しでポケットモード解除">
+    <div class="pocket-unlock-fill" id="pocket-unlock-fill"></div>
+    <span class="pocket-unlock-text" id="pocket-unlock-text">🔒 長押しでポケットモード解除</span>
+  </div>
 
   <!-- Top Navigation & View Switcher -->
   <header class="top-nav">
@@ -21,7 +27,7 @@
       </button>
     </div>
 
-    <!-- Sound Toggles (英語・日本語個別), Mode Badge & Reset Timer -->
+    <!-- Sound Toggles (英語・日本語個別), Mode Badge, Pocket Mode & Sync -->
     <div class="top-nav-right">
       <div class="sound-control-group">
         <button class="sound-chip-btn" id="btn-sound-en" title="英語自動発音 (ON/OFF)">
@@ -36,6 +42,7 @@
       <span class="streak-badge" id="header-streak-badge" title="連続学習日数">🔥 <span id="header-streak-text">0日連続</span></span>
       <span class="timer-badge" id="header-timer-badge" style="display: none;" title="30分リセットまでの残り時間">⏳ <span id="header-timer-text">30:00</span></span>
       <span class="mode-badge" id="mode-badge" title="タップしてモード切り替え">日中 ▾</span>
+      <button class="pocket-mode-btn" id="btn-pocket-mode" title="ポケットモード（誤操作防止・全画面・省電力）">🔒</button>
       <button class="sync-badge-btn" id="btn-sync" title="クラウド同期 (タップで詳細)">
         <span id="sync-icon">☁️</span>
         <span id="sync-text" class="sync-text">同期</span>
@@ -48,17 +55,25 @@
     <div class="progress-bar" id="progress-bar"></div>
   </div>
 
-  <!-- VIEW 1: STUDY (Default: 開いて即学習できる画面) -->
+  <!-- VIEW 1: STUDY (案B: 上＝戻るゾーン / 中央＝スワイプカード / 下＝英語再生ゾーン) -->
   <div class="view-container" id="view-study">
     <main class="card-stage">
-      
+
+      <!-- 上部巨大タップゾーン: 前の単語に戻る (左端スワイプでも動作) -->
+      <button class="zone-btn zone-top-undo" id="btn-undo" title="前の単語に戻る (左端スワイプ / Z / Backspace)" disabled>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 7v6h6"/>
+          <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>
+        </svg>
+        <span class="zone-btn-text">前の単語に戻る</span>
+      </button>
+
       <div class="swipe-card" id="swipe-card">
         <div class="stamp stamp-pass">◯ 分かる</div>
         <div class="stamp stamp-fail">✕ 分からない</div>
 
         <div class="card-top">
           <span class="card-num" id="card-num">1 / 100</span>
-          <button class="btn-audio" id="btn-audio" title="発音を聞く">🔊</button>
         </div>
 
         <div class="card-center">
@@ -75,6 +90,12 @@
           タップで意味表示 ｜ 👈 ✕ 分からない ｜ 👉 ◯ 分かる
         </div>
       </div>
+
+      <!-- 下部巨大タップゾーン: 英語をもう一回再生 (親指のすぐ下) -->
+      <button class="zone-btn zone-bottom-audio" id="btn-audio" title="英語の発音をもう一度聞く">
+        <span class="zone-audio-icon" id="zone-audio-icon">🔊</span>
+        <span class="zone-btn-text">英語をもう一回再生</span>
+      </button>
 
       <!-- Complete Overlay -->
       <div class="complete-overlay" id="complete-overlay">
@@ -99,42 +120,11 @@
         <!-- アクションボタン群 -->
         <div class="complete-actions" id="complete-actions">
           <button class="btn-action" id="btn-next-session">次へ進む</button>
-          <button class="btn-action-secondary" id="btn-reset-full" style="display: none;">100問を最初からやり直す</button>
+          <button class="btn-action-secondary" id="btn-reset-full" style="display: none;">本日の単語を最初からやり直す</button>
         </div>
       </div>
 
     </main>
-
-    <!-- Bottom Controls -->
-    <footer class="bottom-controls">
-      <button class="circle-btn btn-undo" id="btn-undo" title="前の単語に戻る (Z / Backspace)" disabled>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 7v6h6"/>
-          <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>
-        </svg>
-        <span class="btn-label">戻る</span>
-      </button>
-
-      <button class="circle-btn btn-fail" id="btn-fail" title="分からない (左スワイプ)">
-        ✕
-        <span class="btn-label">忘れた</span>
-      </button>
-      
-      <button class="circle-btn btn-flip-quick" id="btn-flip" title="めくる">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>
-          <path d="M21 3v5h-5"/>
-          <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/>
-          <path d="M3 21v-5h5"/>
-        </svg>
-        <span class="btn-label">めくる</span>
-      </button>
-
-      <button class="circle-btn btn-pass" id="btn-pass" title="分かる (右スワイプ)">
-        ◯
-        <span class="btn-label">分かる</span>
-      </button>
-    </footer>
   </div>
 
   <!-- VIEW 2: PROGRESS DASHBOARD (全体進捗 ＆ 確認テスト100問) -->
@@ -345,7 +335,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=54"></script>
+  <script type="module" src="js/app.js?v=55"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let refreshing = false;
@@ -356,7 +346,7 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=54').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=55').then((reg) => {
           reg.update();
         }).catch(() => {});
       });

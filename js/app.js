@@ -29,10 +29,15 @@ class VocabSwipeApp {
     this.dayStudyRoundFailed = [];
     this.timerInterval = null;
     this.history = [];
+    this.isPocketMode = false;
+    this.wakeLock = null;
+    this.hasBackGuard = false;
+    this.unlockHoldTimer = null;
 
     window.app = this;
     this.initElements();
     this.bindEvents();
+    this.setupBackGestureGuard();
   }
 
   initElements() {
@@ -92,9 +97,16 @@ class VocabSwipeApp {
     this.meaningText = document.getElementById('meaning-text');
     this.exampleBox = document.getElementById('example-box');
     this.btnAudio = document.getElementById('btn-audio');
+    this.zoneAudioIcon = document.getElementById('zone-audio-icon');
 
     this.progressBar = document.getElementById('progress-bar');
     this.modeBadge = document.getElementById('mode-badge');
+
+    // Pocket Mode Elements
+    this.btnPocketMode = document.getElementById('btn-pocket-mode');
+    this.pocketUnlockBar = document.getElementById('pocket-unlock-bar');
+    this.pocketUnlockFill = document.getElementById('pocket-unlock-fill');
+    this.pocketUnlockText = document.getElementById('pocket-unlock-text');
 
     this.btnUndo = document.getElementById('btn-undo');
     this.btnFail = document.getElementById('btn-fail');
@@ -157,9 +169,144 @@ class VocabSwipeApp {
 
     if (this.btnAudio) {
       this.btnAudio.classList.toggle('muted', !soundEn);
-      this.btnAudio.textContent = soundEn ? '🔊' : '🔈';
-      this.btnAudio.title = '英語の発音を聞く (タップで再生)';
+      this.btnAudio.title = '英語の発音をもう一度聞く (タップで再生)';
     }
+    if (this.zoneAudioIcon) {
+      this.zoneAudioIcon.textContent = soundEn ? '🔊' : '🔈';
+    }
+  }
+
+  vibrate(pattern) {
+    try {
+      if (navigator && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(pattern);
+      }
+    } catch (e) {}
+  }
+
+  ensureBackGuard() {
+    if (this.hasBackGuard) return;
+    try {
+      window.history.pushState({ vocabBackGuard: true }, '', window.location.href);
+      this.hasBackGuard = true;
+    } catch (e) {}
+  }
+
+  setupBackGestureGuard() {
+    this.ensureBackGuard();
+
+    // 初回操作後にも確実に履歴ガードを有効化（一部ブラウザのユーザー操作要件対策）
+    const armOnInteraction = () => {
+      this.ensureBackGuard();
+      this.reassertFullscreenIfPocket();
+    };
+    window.addEventListener('pointerdown', armOnInteraction, { passive: true });
+
+    // デバイスの「戻る」操作（左端スワイプ／Android戻るボタン）を前の単語に戻る＆誤離脱防止に割り当て
+    window.addEventListener('popstate', () => {
+      this.hasBackGuard = false;
+      this.ensureBackGuard();
+
+      // モーダルが開いていれば閉じる
+      if (this.modeModal && this.modeModal.classList.contains('open')) {
+        this.modeModal.classList.remove('open');
+        return;
+      }
+      if (this.syncModal && this.syncModal.classList.contains('open')) {
+        this.syncModal.classList.remove('open');
+        return;
+      }
+
+      // 全体進捗画面にいる場合は学習画面へ戻す（ポケットモード中は学習画面のまま）
+      if (this.viewProgress && this.viewProgress.style.display === 'block') {
+        this.switchView('study');
+        return;
+      }
+
+      // 学習画面にいる場合は「前の単語に戻る」を実行
+      if (this.currentIndex > 0) {
+        this.handleUndo();
+      }
+    });
+
+    // ポケットモード中の意図しないタブ閉じ・遷移を防止
+    window.addEventListener('beforeunload', (e) => {
+      if (this.isPocketMode) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+
+    // 画面復帰時にポケットモードなら Wake Lock を再取得
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && this.isPocketMode) {
+        this.requestWakeLock();
+      }
+    });
+  }
+
+  async requestWakeLock() {
+    try {
+      if ('wakeLock' in navigator && !this.wakeLock) {
+        this.wakeLock = await navigator.wakeLock.request('screen');
+        this.wakeLock.addEventListener('release', () => {
+          this.wakeLock = null;
+        });
+      }
+    } catch (e) {}
+  }
+
+  async releaseWakeLock() {
+    try {
+      if (this.wakeLock) {
+        await this.wakeLock.release();
+        this.wakeLock = null;
+      }
+    } catch (e) {}
+  }
+
+  async requestImmersiveFullscreen() {
+    try {
+      const el = document.documentElement;
+      if (!document.fullscreenElement && el.requestFullscreen) {
+        await el.requestFullscreen({ navigationUI: 'hide' });
+      } else if (!document.webkitFullscreenElement && el.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen();
+      }
+    } catch (e) {}
+  }
+
+  reassertFullscreenIfPocket() {
+    if (!this.isPocketMode) return;
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+      this.requestImmersiveFullscreen();
+    }
+    if (!this.wakeLock) {
+      this.requestWakeLock();
+    }
+  }
+
+  async enterPocketMode() {
+    this.isPocketMode = true;
+    this.switchView('study');
+    document.body.classList.add('pocket-mode');
+    this.ensureBackGuard();
+    await this.requestImmersiveFullscreen();
+    await this.requestWakeLock();
+  }
+
+  async exitPocketMode() {
+    this.isPocketMode = false;
+    document.body.classList.remove('pocket-mode');
+    this.vibrate(30);
+    await this.releaseWakeLock();
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        await document.exitFullscreen();
+      } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      }
+    } catch (e) {}
   }
 
   async updateStreakUI() {
@@ -738,6 +885,12 @@ class VocabSwipeApp {
     if (this.currentIndex >= this.queue.length) return;
     const currentItem = this.queue[this.currentIndex];
 
+    // バイブレーション: 左スワイプ(✕)は1回、右スワイプ(◯)はなし
+    if (!isPass) {
+      this.vibrate(45);
+    }
+    this.ensureBackGuard();
+
     // 全てのモード共通: 1つ前のカードに戻れるよう履歴に退避
     this.history.push({
       index: this.currentIndex,
@@ -776,6 +929,9 @@ class VocabSwipeApp {
 
   async handleUndo() {
     if (this.currentIndex <= 0) return;
+
+    // 戻る操作: バイブレーション2回
+    this.vibrate([35, 65, 35]);
 
     // 完了オーバーレイが表示されていれば閉じる
     if (this.completeOverlay.style.display !== 'none') {
@@ -1421,11 +1577,63 @@ class VocabSwipeApp {
     // 確認テスト開始ボタン
     this.btnStartConfirmTest.addEventListener('click', () => this.startConfirmationTest());
 
+    // ポケットモード開始ボタン & 長押し解除バー (1.2秒)
+    if (this.btnPocketMode) {
+      this.btnPocketMode.addEventListener('click', () => this.enterPocketMode());
+    }
+    if (this.pocketUnlockBar) {
+      const HOLD_MS = 1200;
+      const cancelHold = () => {
+        if (this.unlockHoldTimer) {
+          clearTimeout(this.unlockHoldTimer);
+          this.unlockHoldTimer = null;
+        }
+        if (this.pocketUnlockFill) {
+          this.pocketUnlockFill.style.transition = 'width 0.15s ease';
+          this.pocketUnlockFill.style.width = '0%';
+        }
+        if (this.pocketUnlockText) {
+          this.pocketUnlockText.textContent = '🔒 長押しでポケットモード解除';
+        }
+      };
+
+      this.pocketUnlockBar.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (this.unlockHoldTimer) clearTimeout(this.unlockHoldTimer);
+        if (this.pocketUnlockFill) {
+          this.pocketUnlockFill.style.transition = 'none';
+          this.pocketUnlockFill.style.width = '0%';
+          // Reflow to restart CSS transition cleanly
+          void this.pocketUnlockFill.offsetWidth;
+          this.pocketUnlockFill.style.transition = `width ${HOLD_MS}ms linear`;
+          this.pocketUnlockFill.style.width = '100%';
+        }
+        if (this.pocketUnlockText) {
+          this.pocketUnlockText.textContent = '🔓 そのまま押し続けて解除...';
+        }
+        this.unlockHoldTimer = setTimeout(() => {
+          this.unlockHoldTimer = null;
+          if (this.pocketUnlockFill) {
+            this.pocketUnlockFill.style.transition = 'none';
+            this.pocketUnlockFill.style.width = '0%';
+          }
+          if (this.pocketUnlockText) {
+            this.pocketUnlockText.textContent = '🔒 長押しでポケットモード解除';
+          }
+          this.exitPocketMode();
+        }, HOLD_MS);
+      });
+
+      this.pocketUnlockBar.addEventListener('pointerup', cancelHold);
+      this.pocketUnlockBar.addEventListener('pointerleave', cancelHold);
+      this.pocketUnlockBar.addEventListener('pointercancel', cancelHold);
+    }
+
     // カード操作
     if (this.btnUndo) this.btnUndo.addEventListener('click', () => this.handleUndo());
-    this.btnFail.addEventListener('click', () => this.swipe.triggerSwipe('left'));
-    this.btnPass.addEventListener('click', () => this.swipe.triggerSwipe('right'));
-    this.btnFlip.addEventListener('click', () => this.toggleMeaning());
+    if (this.btnFail) this.btnFail.addEventListener('click', () => this.swipe.triggerSwipe('left'));
+    if (this.btnPass) this.btnPass.addEventListener('click', () => this.swipe.triggerSwipe('right'));
+    if (this.btnFlip) this.btnFlip.addEventListener('click', () => this.toggleMeaning());
 
     if (this.btnSoundEn) {
       this.btnSoundEn.addEventListener('click', () => {

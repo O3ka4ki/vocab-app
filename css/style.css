@@ -1189,3 +1189,175 @@ body {
   transform: scale(0.92);
   background: rgba(56, 189, 248, 0.28);
 }
+
+/* ==========================================================================
+   Pocket-Friendly Full-Height 3-Zone Layout (Plan B: Top Undo / Card / Bottom Audio)
+   ========================================================================== */
+html, body {
+  overscroll-behavior: none;
+  -webkit-touch-callout: none;
+}
+
+.pocket-mode-btn {
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  color: #cbd5e1;
+  font-size: 0.78rem;
+  padding: 4px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1;
+  transition: all 0.15s ease;
+}
+.pocket-mode-btn:active {
+  transform: scale(0.92);
+  background: rgba(99, 102, 241, 0.3);
+}
+
+.card-stage {
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px)) 12px;
+}
+
+.swipe-card {
+  width: 100%;
+  max-width: 420px;
+  height: clamp(300px, 50vh, 420px);
+  flex: 0 0 auto;
+}
+
+.zone-btn {
+  width: 100%;
+  max-width: 420px;
+  border-radius: 18px;
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 1rem;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, background 0.15s ease, opacity 0.15s ease;
+}
+
+.zone-top-undo {
+  flex: 0.85;
+  min-height: 54px;
+  background: rgba(148, 163, 184, 0.1);
+  border-color: rgba(148, 163, 184, 0.25);
+  color: #cbd5e1;
+}
+.zone-top-undo:active:not(:disabled) {
+  transform: scale(0.98);
+  background: rgba(148, 163, 184, 0.24);
+}
+.zone-top-undo:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.zone-bottom-audio {
+  flex: 1.25;
+  min-height: 82px;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(99, 102, 241, 0.16));
+  border: 1.5px solid rgba(56, 189, 248, 0.45);
+  color: #e0f2fe;
+  font-size: 1.08rem;
+  box-shadow: 0 6px 20px rgba(56, 189, 248, 0.14);
+}
+.zone-bottom-audio:active {
+  transform: scale(0.98);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.34), rgba(99, 102, 241, 0.3));
+}
+.zone-bottom-audio.muted {
+  opacity: 0.6;
+  border-color: rgba(148, 163, 184, 0.3);
+}
+.zone-audio-icon {
+  font-size: 1.65rem;
+  line-height: 1;
+}
+
+/* Pocket Mode (Anti-Misclick, Ultra-Dark OLED Power Save, Long-Press Unlock) */
+.pocket-unlock-bar {
+  display: none;
+  position: relative;
+  width: 100%;
+  height: 34px;
+  background: #0a0a0a;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+  cursor: pointer;
+  z-index: 30;
+  flex-shrink: 0;
+}
+
+.pocket-unlock-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  background: linear-gradient(90deg, rgba(99, 102, 241, 0.55), rgba(56, 189, 248, 0.65));
+  pointer-events: none;
+}
+
+.pocket-unlock-text {
+  position: relative;
+  z-index: 1;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #64748b;
+  letter-spacing: 0.03em;
+  pointer-events: none;
+}
+
+body.pocket-mode {
+  background: #000000 !important;
+}
+body.pocket-mode .top-nav {
+  display: none !important;
+}
+body.pocket-mode .pocket-unlock-bar {
+  display: flex;
+}
+body.pocket-mode .progress-container {
+  background: #0a0a0a;
+  height: 3px;
+}
+body.pocket-mode .swipe-card {
+  background: #06080d;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+body.pocket-mode .word-text {
+  color: #94a3b8;
+}
+body.pocket-mode .phonetic-text {
+  color: #475569;
+}
+body.pocket-mode .meaning-text {
+  color: #a16207;
+}
+body.pocket-mode .zone-top-undo {
+  background: #07090e;
+  border-color: rgba(255, 255, 255, 0.07);
+  color: #475569;
+}
+body.pocket-mode .zone-bottom-audio {
+  background: #070b12;
+  border-color: rgba(56, 189, 248, 0.16);
+  color: #64748b;
+  box-shadow: none;
+}
