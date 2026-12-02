@@ -1,15 +1,11 @@
 /**
  * speech.js - 事前生成MP3 + Web Audio API 爆音ブースト & マスタリング再生エンジン
  * (音楽再生中でもクッキリ聴こえるようハイパス＋プレゼンス強調＋コンプレッサー/リミッター搭載)
+ * 全体ブースト(50%〜800%)・英語/日本語の個別バランスをスライダーで無段階調整可能
  * オフライン未キャッシュ時やカスタム単語時は Web Speech API へ自動フォールバック
  */
 
-const BOOST_PRESETS = [
-  { level: 1, label: '標準', gain: 1.2, presenceDb: 1.5 },
-  { level: 2, label: '大', gain: 2.5, presenceDb: 3.0 },
-  { level: 3, label: '音楽', gain: 4.5, presenceDb: 4.5 },
-  { level: 4, label: '最大', gain: 7.0, presenceDb: 6.0 }
-];
+const LEGACY_BOOST_MAP = { 1: 1.2, 2: 2.5, 3: 4.5, 4: 7.0 };
 
 class SpeechService {
   constructor() {
@@ -22,7 +18,7 @@ class SpeechService {
     this.enVolume = 1.0;
     this.jaVolume = 1.0;
 
-    // 英語・日本語の個別設定（初期値はON）
+    // 英語・日本語の個別ON/OFF設定（初期値はON）
     const legacyMuted = localStorage.getItem('vocab_muted');
     if (legacyMuted !== null) {
       const wasMuted = legacyMuted === 'true';
@@ -36,9 +32,21 @@ class SpeechService {
       this.soundJa = localStorage.getItem('vocab_sound_ja') !== 'false';
     }
 
-    // 音量ブースト設定 (1:標準, 2:大, 3:音楽[デフォルト], 4:最大)
-    const savedBoost = parseInt(localStorage.getItem('vocab_boost_level') || '3', 10);
-    this.boostLevel = (savedBoost >= 1 && savedBoost <= 4) ? savedBoost : 3;
+    // 全体音量ブースト倍率 (0.5 〜 8.0 / デフォルト 4.5 = 450%)
+    const savedGain = parseFloat(localStorage.getItem('vocab_boost_gain'));
+    if (!Number.isNaN(savedGain) && savedGain >= 0.5 && savedGain <= 8.0) {
+      this.masterBoost = savedGain;
+    } else {
+      const legacyLevel = parseInt(localStorage.getItem('vocab_boost_level') || '3', 10);
+      this.masterBoost = LEGACY_BOOST_MAP[legacyLevel] || 4.5;
+    }
+
+    // 英語・日本語の個別音量バランス (0.5 〜 1.5 / デフォルト 1.0 = 100%)
+    const savedEnBal = parseFloat(localStorage.getItem('vocab_en_balance'));
+    this.enBalance = (!Number.isNaN(savedEnBal) && savedEnBal >= 0.5 && savedEnBal <= 1.5) ? savedEnBal : 1.0;
+
+    const savedJaBal = parseFloat(localStorage.getItem('vocab_ja_balance'));
+    this.jaBalance = (!Number.isNaN(savedJaBal) && savedJaBal >= 0.5 && savedJaBal <= 1.5) ? savedJaBal : 1.0;
 
     // Web Audio API ノード群
     this.audioCtx = null;
@@ -64,15 +72,39 @@ class SpeechService {
     return !this.soundEn && !this.soundJa;
   }
 
-  getBoostPreset() {
-    return BOOST_PRESETS.find(p => p.level === this.boostLevel) || BOOST_PRESETS[2];
+  getAudioSettings() {
+    return {
+      masterBoost: this.masterBoost,
+      masterPercent: Math.round(this.masterBoost * 100),
+      enBalance: this.enBalance,
+      enPercent: Math.round(this.enBalance * 100),
+      jaBalance: this.jaBalance,
+      jaPercent: Math.round(this.jaBalance * 100)
+    };
   }
 
-  cycleBoostLevel() {
-    this.boostLevel = (this.boostLevel % BOOST_PRESETS.length) + 1;
-    localStorage.setItem('vocab_boost_level', String(this.boostLevel));
-    this.applyBoostParams();
-    return this.getBoostPreset();
+  setMasterBoost(gain) {
+    const clamped = Math.min(8.0, Math.max(0.5, Number(gain) || 4.5));
+    this.masterBoost = Math.round(clamped * 100) / 100;
+    localStorage.setItem('vocab_boost_gain', String(this.masterBoost));
+    this.applyBoostParams('en');
+    return this.getAudioSettings();
+  }
+
+  setEnBalance(val) {
+    const clamped = Math.min(1.5, Math.max(0.5, Number(val) || 1.0));
+    this.enBalance = Math.round(clamped * 100) / 100;
+    localStorage.setItem('vocab_en_balance', String(this.enBalance));
+    this.applyBoostParams('en');
+    return this.getAudioSettings();
+  }
+
+  setJaBalance(val) {
+    const clamped = Math.min(1.5, Math.max(0.5, Number(val) || 1.0));
+    this.jaBalance = Math.round(clamped * 100) / 100;
+    localStorage.setItem('vocab_ja_balance', String(this.jaBalance));
+    this.applyBoostParams('ja');
+    return this.getAudioSettings();
   }
 
   initAudioEngine() {
@@ -115,7 +147,7 @@ class SpeechService {
       this.compressorNode.connect(this.masterGainNode);
       this.masterGainNode.connect(this.audioCtx.destination);
 
-      this.applyBoostParams();
+      this.applyBoostParams('en');
     }
 
     if (this.audioCtx.state === 'suspended') {
@@ -125,12 +157,15 @@ class SpeechService {
     return this.audioCtx;
   }
 
-  applyBoostParams() {
+  applyBoostParams(langPrefix = 'en') {
     if (!this.audioCtx || !this.preGainNode || !this.presenceNode) return;
-    const preset = this.getBoostPreset();
+    const balance = langPrefix === 'ja' ? this.jaBalance : this.enBalance;
+    const totalGain = this.masterBoost * balance;
+    // ブースト倍率に応じて声の輪郭(2.8kHz)を 1.0dB 〜 6.5dB の範囲で自動調整
+    const presenceDb = Math.min(6.5, Math.max(1.0, 1.0 + (this.masterBoost - 1.0) * 0.85));
     const now = this.audioCtx.currentTime;
-    this.preGainNode.gain.setValueAtTime(preset.gain, now);
-    this.presenceNode.gain.setValueAtTime(preset.presenceDb, now);
+    this.preGainNode.gain.setValueAtTime(totalGain, now);
+    this.presenceNode.gain.setValueAtTime(presenceDb, now);
   }
 
   initVoices() {
@@ -210,7 +245,6 @@ class SpeechService {
     if (!wordId) return null;
     const key = `${langPrefix}_${wordId}`;
     if (this.bufferCache.has(key)) {
-      // LRU refresh
       const buf = this.bufferCache.get(key);
       this.bufferCache.delete(key);
       this.bufferCache.set(key, buf);
@@ -247,9 +281,6 @@ class SpeechService {
     return promise;
   }
 
-  /**
-   * 次の単語の英語・日本語MP3をバックグラウンドで先読みデコード（ゼロ遅延再生用）
-   */
   prefetchWord(wordId) {
     if (!wordId) return;
     if (this.soundEn) this.loadAudioBuffer('en', wordId);
@@ -263,7 +294,6 @@ class SpeechService {
 
     if (wordId) {
       const buffer = await this.loadAudioBuffer(langPrefix, wordId);
-      // 読み込み中に次の単語へ進んでいた場合は再生しない
       if (reqId !== this.playRequestId) return;
 
       if (buffer && this.audioCtx && this.preGainNode) {
@@ -272,6 +302,9 @@ class SpeechService {
             await this.audioCtx.resume();
           }
           if (reqId !== this.playRequestId) return;
+
+          // 英語・日本語それぞれの個別バランスを反映して再生
+          this.applyBoostParams(langPrefix);
 
           const source = this.audioCtx.createBufferSource();
           source.buffer = buffer;
@@ -326,13 +359,13 @@ class SpeechService {
       if (this.jaVoice) utter.voice = this.jaVoice;
       utter.rate = this.jaRate;
       utter.pitch = 1.0;
-      utter.volume = 1.0;
+      utter.volume = Math.min(1.0, this.masterBoost * this.jaBalance);
     } else {
       utter.lang = 'en-US';
       if (this.enVoice) utter.voice = this.enVoice;
       utter.rate = this.rate;
       utter.pitch = 1.0;
-      utter.volume = 1.0;
+      utter.volume = Math.min(1.0, this.masterBoost * this.enBalance);
     }
 
     this.currentUtterance = utter;

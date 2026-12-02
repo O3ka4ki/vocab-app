@@ -87,6 +87,16 @@ class VocabSwipeApp {
     this.soundIconJa = document.getElementById('sound-icon-ja');
     this.btnSoundBoost = document.getElementById('btn-sound-boost');
     this.soundBoostLabel = document.getElementById('sound-boost-label');
+    this.audioModal = document.getElementById('audio-modal');
+    this.audioModalCloseBtn = document.getElementById('audio-modal-close-btn');
+    this.audioMasterSlider = document.getElementById('audio-master-slider');
+    this.audioMasterVal = document.getElementById('audio-master-val');
+    this.audioEnSlider = document.getElementById('audio-en-slider');
+    this.audioEnVal = document.getElementById('audio-en-val');
+    this.audioJaSlider = document.getElementById('audio-ja-slider');
+    this.audioJaVal = document.getElementById('audio-ja-val');
+    this.btnAudioTestEn = document.getElementById('btn-audio-test-en');
+    this.btnAudioTestJa = document.getElementById('btn-audio-test-ja');
     this.headerTimerBadge = document.getElementById('header-timer-badge');
     this.headerTimerText = document.getElementById('header-timer-text');
 
@@ -177,11 +187,22 @@ class VocabSwipeApp {
       this.zoneAudioIcon.textContent = soundEn ? '🔊' : '🔈';
     }
     if (this.btnSoundBoost && this.soundBoostLabel) {
-      const preset = speechService.getBoostPreset();
-      this.soundBoostLabel.textContent = preset.label;
-      this.btnSoundBoost.classList.toggle('boost-max', preset.level === 4);
-      this.btnSoundBoost.classList.toggle('boost-low', preset.level === 1);
-      this.btnSoundBoost.title = `音量ブースト: ${preset.label} (タップで切替: 標準/大/音楽/最大)`;
+      const s = speechService.getAudioSettings();
+      this.soundBoostLabel.textContent = `${s.masterPercent}%`;
+      this.btnSoundBoost.classList.toggle('boost-max', s.masterPercent >= 600);
+      this.btnSoundBoost.classList.toggle('boost-low', s.masterPercent <= 150);
+      this.btnSoundBoost.title = `音量ブースト: ${s.masterPercent}% (タップでスライダー調整)`;
+
+      if (this.audioMasterSlider) this.audioMasterSlider.value = String(s.masterPercent);
+      if (this.audioMasterVal) this.audioMasterVal.textContent = `${s.masterPercent}%`;
+      if (this.audioEnSlider) this.audioEnSlider.value = String(s.enPercent);
+      if (this.audioEnVal) this.audioEnVal.textContent = `${s.enPercent}%`;
+      if (this.audioJaSlider) this.audioJaSlider.value = String(s.jaPercent);
+      if (this.audioJaVal) this.audioJaVal.textContent = `${s.jaPercent}%`;
+
+      document.querySelectorAll('.audio-preset-btn').forEach(btn => {
+        btn.classList.toggle('active', Number(btn.dataset.boost) === s.masterPercent);
+      });
     }
   }
 
@@ -223,6 +244,10 @@ class VocabSwipeApp {
       }
       if (this.syncModal && this.syncModal.classList.contains('open')) {
         this.syncModal.classList.remove('open');
+        return;
+      }
+      if (this.audioModal && this.audioModal.classList.contains('open')) {
+        this.audioModal.classList.remove('open');
         return;
       }
 
@@ -1666,16 +1691,78 @@ class VocabSwipeApp {
       });
     }
 
-    if (this.btnSoundBoost) {
+    const playTestSample = (lang) => {
+      const item = this.queue[this.currentIndex] || this.allWords[0];
+      if (!item) return;
+      if (lang === 'ja') {
+        speechService.speakJapanese(item.meaning, true, item.id);
+      } else {
+        speechService.speakEnglish(item.word, true, item.id);
+      }
+    };
+
+    if (this.btnSoundBoost && this.audioModal) {
       this.btnSoundBoost.addEventListener('click', () => {
-        speechService.cycleBoostLevel();
         this.updateSoundUI();
-        // 音量変化をその場で確認できるよう現在の単語を再生
-        const item = this.queue[this.currentIndex];
-        if (item && item.word) {
-          speechService.speakEnglish(item.word, true, item.id);
+        this.audioModal.classList.add('open');
+      });
+
+      if (this.audioModalCloseBtn) {
+        this.audioModalCloseBtn.addEventListener('click', () => {
+          this.audioModal.classList.remove('open');
+        });
+      }
+
+      this.audioModal.addEventListener('click', (e) => {
+        if (e.target === this.audioModal) {
+          this.audioModal.classList.remove('open');
         }
       });
+
+      if (this.audioMasterSlider) {
+        this.audioMasterSlider.addEventListener('input', (e) => {
+          speechService.setMasterBoost(Number(e.target.value) / 100);
+          this.updateSoundUI();
+        });
+        this.audioMasterSlider.addEventListener('change', () => {
+          playTestSample('en');
+        });
+      }
+
+      if (this.audioEnSlider) {
+        this.audioEnSlider.addEventListener('input', (e) => {
+          speechService.setEnBalance(Number(e.target.value) / 100);
+          this.updateSoundUI();
+        });
+        this.audioEnSlider.addEventListener('change', () => {
+          playTestSample('en');
+        });
+      }
+
+      if (this.audioJaSlider) {
+        this.audioJaSlider.addEventListener('input', (e) => {
+          speechService.setJaBalance(Number(e.target.value) / 100);
+          this.updateSoundUI();
+        });
+        this.audioJaSlider.addEventListener('change', () => {
+          playTestSample('ja');
+        });
+      }
+
+      document.querySelectorAll('.audio-preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          speechService.setMasterBoost(Number(btn.dataset.boost) / 100);
+          this.updateSoundUI();
+          playTestSample('en');
+        });
+      });
+
+      if (this.btnAudioTestEn) {
+        this.btnAudioTestEn.addEventListener('click', () => playTestSample('en'));
+      }
+      if (this.btnAudioTestJa) {
+        this.btnAudioTestJa.addEventListener('click', () => playTestSample('ja'));
+      }
     }
 
     this.btnAudio.addEventListener('click', (e) => {

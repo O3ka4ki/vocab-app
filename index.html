@@ -6,7 +6,7 @@
   <title>VocabSwipe - 100単語スワイプ学習</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#090d16">
-  <link rel="stylesheet" href="css/style.css?v=56">
+  <link rel="stylesheet" href="css/style.css?v=57">
 </head>
 <body>
 
@@ -38,8 +38,8 @@
           <span class="sound-chip-icon" id="sound-icon-ja">🔊</span>
           <span class="sound-chip-label">日</span>
         </button>
-        <button class="sound-chip-btn boost-chip-btn" id="btn-sound-boost" title="音量ブースト切替 (標準 / 大 / 音楽 / 最大)">
-          <span class="sound-chip-label" id="sound-boost-label">音楽</span>
+        <button class="sound-chip-btn boost-chip-btn" id="btn-sound-boost" title="音量スライダーを開く">
+          <span class="sound-chip-label" id="sound-boost-label">450%</span>
         </button>
       </div>
       <span class="streak-badge" id="header-streak-badge" title="連続学習日数">🔥 <span id="header-streak-text">0日連続</span></span>
@@ -338,7 +338,53 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=56"></script>
+  <!-- Audio Volume Slider Modal -->
+  <div class="modal-overlay" id="audio-modal">
+    <div class="bottom-sheet audio-sheet">
+      <div class="sheet-header">
+        <h3 class="sheet-title">🔊 音量調整</h3>
+        <button class="sheet-close-btn" id="audio-modal-close-btn">✕</button>
+      </div>
+      <div class="audio-modal-content">
+        <div class="audio-slider-group">
+          <div class="audio-slider-header">
+            <span class="audio-slider-label">全体音量ブースト</span>
+            <strong class="audio-slider-val" id="audio-master-val">450%</strong>
+          </div>
+          <input type="range" class="audio-range" id="audio-master-slider" min="50" max="800" step="10" value="450">
+          <div class="audio-preset-row">
+            <button class="audio-preset-btn" data-boost="120">標準 120%</button>
+            <button class="audio-preset-btn" data-boost="250">大 250%</button>
+            <button class="audio-preset-btn" data-boost="450">音楽 450%</button>
+            <button class="audio-preset-btn" data-boost="700">最大 700%</button>
+          </div>
+        </div>
+
+        <div class="audio-slider-group">
+          <div class="audio-slider-header">
+            <span class="audio-slider-label">英語の音量バランス</span>
+            <strong class="audio-slider-val" id="audio-en-val">100%</strong>
+          </div>
+          <input type="range" class="audio-range" id="audio-en-slider" min="50" max="150" step="5" value="100">
+        </div>
+
+        <div class="audio-slider-group">
+          <div class="audio-slider-header">
+            <span class="audio-slider-label">日本語の音量バランス</span>
+            <strong class="audio-slider-val" id="audio-ja-val">100%</strong>
+          </div>
+          <input type="range" class="audio-range" id="audio-ja-slider" min="50" max="150" step="5" value="100">
+        </div>
+
+        <div class="audio-test-row">
+          <button class="btn-action-secondary" id="btn-audio-test-en">🔊 英語テスト</button>
+          <button class="btn-action-secondary" id="btn-audio-test-ja">🔊 日本語テスト</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js?v=57"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let refreshing = false;
@@ -349,7 +395,7 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=56').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=57').then((reg) => {
           reg.update();
         }).catch(() => {});
       });
