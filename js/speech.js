@@ -62,10 +62,15 @@ class SpeechService {
     if (this.isUnlocked || !this.synth) return;
     this.isUnlocked = true;
     try {
+      // モバイル端末で通話チャンネル(小音量)ではなくメディアスピーカー(最大音量)で鳴るよう AudioContext を起動
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        if (!this.audioCtx) this.audioCtx = new AudioCtx();
+        if (this.audioCtx.state === 'suspended') {
+          this.audioCtx.resume().catch(() => {});
+        }
+      }
       if (this.synth.paused) this.synth.resume();
-      const silentUtter = new SpeechSynthesisUtterance('');
-      silentUtter.volume = 0;
-      this.synth.speak(silentUtter);
     } catch (e) {}
   }
 
@@ -130,12 +135,14 @@ class SpeechService {
       utter.lang = 'ja-JP';
       if (this.jaVoice) utter.voice = this.jaVoice;
       utter.rate = this.jaRate;
-      utter.volume = this.jaVolume;
+      utter.pitch = 1.0;
+      utter.volume = Math.min(1.0, Math.max(1.0, this.jaVolume));
     } else {
       utter.lang = 'en-US';
       if (this.enVoice) utter.voice = this.enVoice;
       utter.rate = this.rate;
-      utter.volume = this.enVolume;
+      utter.pitch = 1.0;
+      utter.volume = Math.min(1.0, Math.max(1.0, this.enVolume));
     }
 
     this.currentUtterance = utter;

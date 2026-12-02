@@ -6,7 +6,7 @@
   <title>VocabSwipe - 100単語スワイプ学習</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#090d16">
-  <link rel="stylesheet" href="css/style.css?v=53">
+  <link rel="stylesheet" href="css/style.css?v=54">
 </head>
 <body>
 
@@ -14,7 +14,7 @@
   <header class="top-nav">
     <div class="view-tabs">
       <button class="view-tab-btn active" id="tab-btn-study">
-        <span>⚡</span> カード学習
+        カード学習
       </button>
       <button class="view-tab-btn" id="tab-btn-progress">
         <span>📊</span> 全体進捗
@@ -22,7 +22,7 @@
     </div>
 
     <!-- Sound Toggles (英語・日本語個別), Mode Badge & Reset Timer -->
-    <div style="display: flex; align-items: center; gap: 6px;">
+    <div class="top-nav-right">
       <div class="sound-control-group">
         <button class="sound-chip-btn" id="btn-sound-en" title="英語自動発音 (ON/OFF)">
           <span class="sound-chip-icon" id="sound-icon-en">🔊</span>
@@ -35,7 +35,7 @@
       </div>
       <span class="streak-badge" id="header-streak-badge" title="連続学習日数">🔥 <span id="header-streak-text">0日連続</span></span>
       <span class="timer-badge" id="header-timer-badge" style="display: none;" title="30分リセットまでの残り時間">⏳ <span id="header-timer-text">30:00</span></span>
-      <span class="mode-badge" id="mode-badge" title="タップしてモード切り替え">日中スキマ学習 ▾</span>
+      <span class="mode-badge" id="mode-badge" title="タップしてモード切り替え">日中 ▾</span>
       <button class="sync-badge-btn" id="btn-sync" title="クラウド同期 (タップで詳細)">
         <span id="sync-icon">☁️</span>
         <span id="sync-text" class="sync-text">同期</span>
@@ -150,13 +150,13 @@
         <!-- 4-Color Stacked Progress Bar -->
         <div class="hero-bar-track stacked-bar">
           <div class="hero-bar-segment seg-mastered" id="dash-seg-mastered" title="👑 暗記済み" style="width: 0%;"></div>
-          <div class="hero-bar-segment seg-learned" id="dash-seg-learned" title="📘 学習済み" style="width: 0%;"></div>
+          <div class="hero-bar-segment seg-learned" id="dash-seg-learned" title="学習済み" style="width: 0%;"></div>
           <div class="hero-bar-segment seg-learning" id="dash-seg-learning" title="🔥 学習中" style="width: 0%;"></div>
         </div>
         <!-- Legend / Stats Row -->
         <div class="hero-legend-row">
           <div class="legend-item"><span class="legend-dot dot-mastered"></span> 👑 暗記済み: <strong id="dash-legend-mastered">0</strong></div>
-          <div class="legend-item"><span class="legend-dot dot-learned"></span> 📘 学習済み: <strong id="dash-legend-learned">0</strong></div>
+          <div class="legend-item"><span class="legend-dot dot-learned"></span> 学習済み: <strong id="dash-legend-learned">0</strong></div>
           <div class="legend-item"><span class="legend-dot dot-learning"></span> 🔥 学習中: <strong id="dash-legend-learning">0</strong></div>
           <div class="legend-item"><span class="legend-dot dot-unseen"></span> 💤 未着手: <strong id="dash-legend-unseen">0</strong></div>
         </div>
@@ -174,7 +174,7 @@
         </div>
         <div class="status-card card-learned">
           <span class="status-card-num" id="stat-count-learned">0</span>
-          <span class="status-card-label">📘 学習済み</span>
+          <span class="status-card-label">学習済み</span>
         </div>
         <div class="status-card card-learning">
           <span class="status-card-num" id="stat-count-learning">0</span>
@@ -205,16 +205,16 @@
           <strong>※知っている単語を除外することで、日々の100問デッキに「知らない単語」だけが厳選されて登場します。</strong>
         </p>
         <button class="btn-start-test" id="btn-start-screening" style="background: linear-gradient(135deg, #0284c7, #6366f1);">
-          <span>⚡</span> 初回スクリーニングを開始する
+          初回スクリーニングを開始する
         </button>
       </div>
 
       <!-- Learned Retention Test Card (3-Day & 7-Day) -->
       <div class="test-hero-card retention-card" style="margin-bottom: 14px; border: 1px solid rgba(59, 130, 246, 0.4); background: linear-gradient(135deg, rgba(59, 130, 246, 0.14), rgba(16, 185, 129, 0.08));">
         <div class="test-card-header">
-          <span class="test-card-icon" style="background: rgba(59, 130, 246, 0.22);">📘</span>
+          <span class="test-card-icon" style="background: rgba(59, 130, 246, 0.22); color: #60a5fa; font-weight: 800; font-size: 0.95rem;">3/7</span>
           <div>
-            <h3 class="test-card-title" style="color: #60a5fa;">📘 学習済み・定着テスト（3日後 → 7日後）</h3>
+            <h3 class="test-card-title" style="color: #60a5fa;">学習済み・定着テスト（3日後 → 7日後）</h3>
           </div>
         </div>
         <p class="test-card-desc">
@@ -233,10 +233,10 @@
         </div>
         <div class="retention-btn-group">
           <button class="btn-start-test btn-retention-3d" id="btn-start-retention-3d" disabled>
-            <span>📘</span> 3日後テスト（最大50問）
+            3日後テスト（最大50問）
           </button>
           <button class="btn-start-test btn-retention-7d" id="btn-start-retention-7d" disabled>
-            <span>📗</span> 7日後テスト（最大50問）
+            7日後テスト（最大50問）
           </button>
         </div>
       </div>
@@ -279,28 +279,28 @@
         </div>
         <div class="mode-option-item" data-mode="day_study">
           <div class="option-left">
-            <span class="option-title">☀️ 日中スキマ学習（最大100語）</span>
+            <span class="option-title">日中スキマ学習（最大100語）</span>
             <span class="option-desc">持ち越し＋未着手＋学習中のみをスキマ時間に反復（水増し無し）</span>
           </div>
           <span class="option-badge">最大100語</span>
         </div>
         <div class="mode-option-item" data-mode="morning_test">
           <div class="option-left">
-            <span class="option-title">🌅 翌朝の復習テスト</span>
+            <span class="option-title">翌朝の復習テスト</span>
             <span class="option-desc">前日の日中スキマ学習で勉強した単語のみをテスト</span>
           </div>
           <span class="option-badge" style="color: #f59e0b;">前日分</span>
         </div>
         <div class="mode-option-item" data-mode="retention_3d">
           <div class="option-left">
-            <span class="option-title">📘 3日後定着テスト（最大50問）</span>
+            <span class="option-title">3日後定着テスト（最大50問）</span>
             <span class="option-desc">学習済みから3日以上経過した単語をテスト（合格で7日後待ちへ）</span>
           </div>
           <span class="option-badge" style="color: #60a5fa;">3日後</span>
         </div>
         <div class="mode-option-item" data-mode="retention_7d">
           <div class="option-left">
-            <span class="option-title">📗 7日後定着テスト（最大50問）</span>
+            <span class="option-title">7日後定着テスト（最大50問）</span>
             <span class="option-desc">3日後テスト合格から7日以上経過した単語をテスト（合格で暗記済みへ）</span>
           </div>
           <span class="option-badge" style="color: #34d399;">7日後</span>
@@ -345,7 +345,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=53"></script>
+  <script type="module" src="js/app.js?v=54"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let refreshing = false;
@@ -356,7 +356,7 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=53').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=54').then((reg) => {
           reg.update();
         }).catch(() => {});
       });

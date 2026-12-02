@@ -496,14 +496,14 @@ class VocabSwipeApp {
   updateModeUI() {
     const count = this.queue ? this.queue.length : 0;
     const labels = {
-      [AppMode.DAY_STUDY]: `☀️ 日中スキマ学習 (${count}語)`,
-      [AppMode.MORNING_TEST]: `🌅 翌朝の復習テスト (${count}問)`,
-      [AppMode.RETENTION_3D]: `📘 3日後定着テスト (${count}問)`,
-      [AppMode.RETENTION_7D]: `📗 7日後定着テスト (${count}問)`,
-      [AppMode.CONFIRMATION_TEST]: `🎯 暗記済み確認テスト (${count}問)`,
-      [AppMode.SCREENING]: '🔍 全体初回スクリーニング'
+      [AppMode.DAY_STUDY]: `日中(${count})`,
+      [AppMode.MORNING_TEST]: `朝(${count})`,
+      [AppMode.RETENTION_3D]: `3日(${count})`,
+      [AppMode.RETENTION_7D]: `7日(${count})`,
+      [AppMode.CONFIRMATION_TEST]: `確認(${count})`,
+      [AppMode.SCREENING]: '仕分け'
     };
-    this.modeBadge.textContent = (labels[this.currentMode] || '学習中') + ' ▾';
+    this.modeBadge.textContent = (labels[this.currentMode] || '学習') + ' ▾';
 
     if (this.currentMode === AppMode.SCREENING) {
       if (this.stampPass) this.stampPass.textContent = '◯ 知ってる (習得済みへ)';
@@ -578,7 +578,7 @@ class VocabSwipeApp {
       if (retention.stage0ReadyCount > 0) {
         const cnt = Math.min(retention.stage0ReadyCount, RETENTION_CONFIG.TEST_LIMIT);
         this.btnStartRetention3d.disabled = false;
-        this.btnStartRetention3d.innerHTML = `<span>📘</span> 3日後テストを開始（${cnt}問 / 対象${retention.stage0ReadyCount}語）`;
+        this.btnStartRetention3d.innerHTML = `3日後テストを開始（${cnt}問 / 対象${retention.stage0ReadyCount}語）`;
       } else if (retention.stage0Total > 0 && retention.stage0MinRemaining !== null) {
         this.btnStartRetention3d.disabled = true;
         this.btnStartRetention3d.innerHTML = `<span>🔒</span> 3日後テスト（最短あと${retention.stage0MinRemaining}日 / 待機${retention.stage0Total}語）`;
@@ -592,7 +592,7 @@ class VocabSwipeApp {
       if (retention.stage1ReadyCount > 0) {
         const cnt = Math.min(retention.stage1ReadyCount, RETENTION_CONFIG.TEST_LIMIT);
         this.btnStartRetention7d.disabled = false;
-        this.btnStartRetention7d.innerHTML = `<span>📗</span> 7日後テストを開始（${cnt}問 / 対象${retention.stage1ReadyCount}語）`;
+        this.btnStartRetention7d.innerHTML = `7日後テストを開始（${cnt}問 / 対象${retention.stage1ReadyCount}語）`;
       } else if (retention.stage1Total > 0 && retention.stage1MinRemaining !== null) {
         this.btnStartRetention7d.disabled = true;
         this.btnStartRetention7d.innerHTML = `<span>🔒</span> 7日後テスト（最短あと${retention.stage1MinRemaining}日 / 待機${retention.stage1Total}語）`;
@@ -718,11 +718,16 @@ class VocabSwipeApp {
   toggleMeaning() {
     this.isRevealed = !this.isRevealed;
 
-    // めくった瞬間に日本語の意味を発話
+    const item = this.queue[this.currentIndex];
     if (this.isRevealed) {
-      const item = this.queue[this.currentIndex];
+      // めくった瞬間（英語面→日本語面）に日本語の意味を発話
       if (item && item.meaning) {
         speechService.speakJapanese(item.meaning);
+      }
+    } else {
+      // 英語の面に戻したときにも英語音声を再生
+      if (item && item.word) {
+        speechService.speakEnglish(item.word);
       }
     }
 
@@ -1068,10 +1073,10 @@ class VocabSwipeApp {
       const stats = engine.getRetentionStats(this.allWords);
       const remainingReady = is3d ? stats.stage0ReadyCount : stats.stage1ReadyCount;
 
-      this.completeIcon.textContent = is3d ? '📘' : '👑';
+      this.completeIcon.textContent = is3d ? '✅' : '👑';
       this.completeTitle.textContent = is3d ? '3日後定着テスト完了！' : '7日後定着テスト完了！';
       if (is3d) {
-        this.completeDesc.innerHTML = `📗 <strong>${passedIds.length}</strong> 語が【7日後テスト待ち】へ昇格！<br>🔥 間違えた <strong>${failedIds.length}</strong> 語は【学習中】へ戻りました。`;
+        this.completeDesc.innerHTML = `<strong>${passedIds.length}</strong> 語が【7日後テスト待ち】へ昇格！<br>🔥 間違えた <strong>${failedIds.length}</strong> 語は【学習中】へ戻りました。`;
       } else {
         this.completeDesc.innerHTML = `👑 <strong>${passedIds.length}</strong> 語が【暗記済み（完全定着）】へ昇格！<br>🔥 間違えた <strong>${failedIds.length}</strong> 語は【学習中】へ戻りました。`;
       }
@@ -1088,8 +1093,8 @@ class VocabSwipeApp {
       if (remainingReady > 0) {
         const nextCnt = Math.min(remainingReady, RETENTION_CONFIG.TEST_LIMIT);
         this.btnNextSession.textContent = is3d
-          ? `📘 続けて3日後テスト（${nextCnt}問 / 残${remainingReady}語）`
-          : `📗 続けて7日後テスト（${nextCnt}問 / 残${remainingReady}語）`;
+          ? `続けて3日後テスト（${nextCnt}問 / 残${remainingReady}語）`
+          : `続けて7日後テスト（${nextCnt}問 / 残${remainingReady}語）`;
         this.btnResetFull.style.display = 'block';
         this.btnResetFull.textContent = '📊 全体進捗へ戻る';
       } else {
@@ -1178,11 +1183,11 @@ class VocabSwipeApp {
       // 3. ストリーク更新
       const currentStreak = await this.recordStreakSuccess();
 
-      this.completeIcon.textContent = '🌅';
+      this.completeIcon.textContent = '✅';
       this.completeTitle.textContent = '朝のテスト完了！';
-      this.completeDesc.innerHTML = `📘 <strong>${promotedToLearned}</strong> 語が【学習済み（3日後テスト待ち）】へ昇格！<br>⚠️ <strong>${failedIds.length}</strong> 語を本日の日中スキマ学習へ持ち越し。<br><br>🔥 <strong>連続学習ストリーク: ${currentStreak}日目達成！</strong>`;
+      this.completeDesc.innerHTML = `<strong>${promotedToLearned}</strong> 語が【学習済み（3日後テスト待ち）】へ昇格！<br>⚠️ <strong>${failedIds.length}</strong> 語を本日の日中スキマ学習へ持ち越し。<br><br>🔥 <strong>連続学習ストリーク: ${currentStreak}日目達成！</strong>`;
       this.btnNextSession.textContent = this.deck.wordIds.length > 0
-        ? `☀️ 本日の日中スキマ学習（${this.deck.wordIds.length}語）を始める`
+        ? `本日の日中スキマ学習（${this.deck.wordIds.length}語）を始める`
         : '📊 全体進捗へ進む';
 
       // 間違えた単語（持ち越し単語）を一覧表示

@@ -1134,3 +1134,58 @@ body {
 .btn-retention-7d {
   background: linear-gradient(135deg, #059669, #10b981);
 }
+
+/* Header Compact Layout (Prevent vertical wrapping on mobile) */
+.top-nav {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.top-nav-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+.view-tab-btn,
+.mode-badge,
+.streak-badge,
+.timer-badge,
+.sync-badge-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 520px) {
+  .top-nav {
+    padding: 0.45rem 0.6rem;
+    gap: 4px;
+  }
+  .view-tab-btn {
+    font-size: 0.75rem;
+    padding: 4px 8px;
+  }
+  .mode-badge {
+    font-size: 0.7rem;
+    padding: 3px 7px;
+  }
+  .sound-chip-btn {
+    padding: 2px 5px;
+  }
+}
+
+/* Larger English Re-play Audio Button */
+.btn-audio {
+  width: 56px;
+  height: 56px;
+  font-size: 1.7rem;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1.5px solid rgba(56, 189, 248, 0.45);
+  box-shadow: 0 4px 14px rgba(56, 189, 248, 0.2);
+}
+.btn-audio:active {
+  transform: scale(0.92);
+  background: rgba(56, 189, 248, 0.28);
+}
