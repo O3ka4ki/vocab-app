@@ -97,6 +97,8 @@ class VocabSwipeApp {
     this.audioJaVal = document.getElementById('audio-ja-val');
     this.btnAudioTestEn = document.getElementById('btn-audio-test-en');
     this.btnAudioTestJa = document.getElementById('btn-audio-test-ja');
+    this.btnVibrateTest = document.getElementById('btn-vibrate-test');
+    this.vibrateTestStatus = document.getElementById('vibrate-test-status');
     this.headerTimerBadge = document.getElementById('header-timer-badge');
     this.headerTimerText = document.getElementById('header-timer-text');
 
@@ -150,12 +152,17 @@ class VocabSwipeApp {
     this.syncLastTime = document.getElementById('sync-last-time');
     this.syncDetailText = document.getElementById('sync-detail-text');
 
-    // Swipe Controller
+    // Swipe Controller (第5引数でスワイプ確定時の同期コンテキスト内でバイブを発火させる)
     this.swipe = new SwipeController(
       this.card,
       () => this.handleAnswer(false),
       () => this.handleAnswer(true),
-      () => this.toggleMeaning()
+      () => this.toggleMeaning(),
+      (dir) => {
+        if (dir === 'left') {
+          this.vibrate(110);
+        }
+      }
     );
   }
 
@@ -209,9 +216,10 @@ class VocabSwipeApp {
   vibrate(pattern) {
     try {
       if (navigator && typeof navigator.vibrate === 'function') {
-        navigator.vibrate(pattern);
+        return !!navigator.vibrate(pattern);
       }
     } catch (e) {}
+    return false;
   }
 
   ensureBackGuard() {
@@ -332,7 +340,7 @@ class VocabSwipeApp {
   async exitPocketMode() {
     this.isPocketMode = false;
     document.body.classList.remove('pocket-mode');
-    this.vibrate(30);
+    this.vibrate(80);
     await this.releaseWakeLock();
     try {
       if (document.fullscreenElement && document.exitFullscreen) {
@@ -927,10 +935,7 @@ class VocabSwipeApp {
     if (this.currentIndex >= this.queue.length) return;
     const currentItem = this.queue[this.currentIndex];
 
-    // バイブレーション: 左スワイプ(✕)は1回、右スワイプ(◯)はなし
-    if (!isPass) {
-      this.vibrate(45);
-    }
+    // ※左スワイプ時の振動は SwipeController の pointerup 同期コンテキスト内で即座に発火済み
     this.ensureBackGuard();
 
     // 全てのモード共通: 1つ前のカードに戻れるよう履歴に退避
@@ -972,8 +977,8 @@ class VocabSwipeApp {
   async handleUndo() {
     if (this.currentIndex <= 0) return;
 
-    // 戻る操作: バイブレーション2回
-    this.vibrate([35, 65, 35]);
+    // 戻る操作: バイブレーション2回（しっかり感じられる長さに強化）
+    this.vibrate([80, 70, 80]);
 
     // 完了オーバーレイが表示されていれば閉じる
     if (this.completeOverlay.style.display !== 'none') {
@@ -1762,6 +1767,30 @@ class VocabSwipeApp {
       }
       if (this.btnAudioTestJa) {
         this.btnAudioTestJa.addEventListener('click', () => playTestSample('ja'));
+      }
+      if (this.btnVibrateTest) {
+        this.btnVibrateTest.addEventListener('click', () => {
+          const supported = !!(navigator && typeof navigator.vibrate === 'function');
+          if (!supported) {
+            if (this.vibrateTestStatus) {
+              this.vibrateTestStatus.style.display = 'block';
+              this.vibrateTestStatus.style.color = '#f87171';
+              this.vibrateTestStatus.textContent = '❌ 非対応端末です（iPhone / iOSのブラウザはOS仕様によりバイブ非対応です）';
+            }
+            return;
+          }
+          const ok = this.vibrate([110, 70, 110]);
+          if (this.vibrateTestStatus) {
+            this.vibrateTestStatus.style.display = 'block';
+            if (ok) {
+              this.vibrateTestStatus.style.color = '#34d399';
+              this.vibrateTestStatus.textContent = '✅ 振動命令を送信しました！震えない場合はスマホ設定の「タッチ操作時のバイブ」や省電力モードをご確認ください。';
+            } else {
+              this.vibrateTestStatus.style.color = '#fbbf24';
+              this.vibrateTestStatus.textContent = '⚠️ ブラウザにブロックされました。画面タップ後にもう一度お試しください。';
+            }
+          }
+        });
       }
     }
 

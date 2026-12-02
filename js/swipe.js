@@ -6,11 +6,12 @@
 import { speechService } from './speech.js';
 
 export class SwipeController {
-  constructor(cardElement, onSwipeLeft, onSwipeRight, onClickCard) {
+  constructor(cardElement, onSwipeLeft, onSwipeRight, onClickCard, onSwipeStart = null) {
     this.card = cardElement;
     this.onSwipeLeft = onSwipeLeft;
     this.onSwipeRight = onSwipeRight;
     this.onClickCard = onClickCard;
+    this.onSwipeStart = onSwipeStart;
 
     this.startX = 0;
     this.startY = 0;
@@ -108,6 +109,7 @@ export class SwipeController {
 
       if (deltaX > threshold) {
         // 右スワイプ: ◯ 分かる
+        if (this.onSwipeStart) this.onSwipeStart('right');
         this.card.style.transition = 'transform 0.2s ease-out, opacity 0.2s ease-out';
         this.card.style.transform = 'translate3d(120vw, 0, 0) rotate(30deg)';
         this.card.style.opacity = '0';
@@ -116,7 +118,8 @@ export class SwipeController {
           if (this.onSwipeRight) this.onSwipeRight();
         }, 180);
       } else if (deltaX < -threshold) {
-        // 左スワイプ: ✕ 分からない
+        // 左スワイプ: ✕ 分からない (pointerup の同期コンテキスト内で振動を発火させる)
+        if (this.onSwipeStart) this.onSwipeStart('left');
         this.card.style.transition = 'transform 0.2s ease-out, opacity 0.2s ease-out';
         this.card.style.transform = 'translate3d(-120vw, 0, 0) rotate(-30deg)';
         this.card.style.opacity = '0';
@@ -147,6 +150,7 @@ export class SwipeController {
 
   triggerSwipe(direction) {
     speechService.unlock();
+    if (this.onSwipeStart) this.onSwipeStart(direction);
     this.card.style.transition = 'transform 0.2s ease-out, opacity 0.2s ease-out';
     if (direction === 'right') {
       this.card.style.transform = 'translate3d(120vw, 0, 0) rotate(30deg)';

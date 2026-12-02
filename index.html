@@ -6,7 +6,7 @@
   <title>VocabSwipe - 100単語スワイプ学習</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#090d16">
-  <link rel="stylesheet" href="css/style.css?v=57">
+  <link rel="stylesheet" href="css/style.css?v=58">
 </head>
 <body>
 
@@ -380,11 +380,16 @@
           <button class="btn-action-secondary" id="btn-audio-test-en">🔊 英語テスト</button>
           <button class="btn-action-secondary" id="btn-audio-test-ja">🔊 日本語テスト</button>
         </div>
+
+        <div class="audio-slider-group">
+          <button class="btn-action-secondary" id="btn-vibrate-test" style="width: 100%;">📳 バイブレーションテスト</button>
+          <div id="vibrate-test-status" style="font-size: 0.78rem; color: #94a3b8; text-align: center; display: none;"></div>
+        </div>
       </div>
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=57"></script>
+  <script type="module" src="js/app.js?v=58"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let refreshing = false;
@@ -395,7 +400,7 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=57').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=58').then((reg) => {
           reg.update();
         }).catch(() => {});
       });
