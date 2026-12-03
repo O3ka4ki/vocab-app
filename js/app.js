@@ -33,6 +33,7 @@ class VocabSwipeApp {
     this.wakeLock = null;
     this.hasBackGuard = false;
     this.unlockHoldTimer = null;
+    this.vibrationEnabled = localStorage.getItem('vocab_vibration_enabled') !== 'false';
 
     window.app = this;
     this.initElements();
@@ -97,6 +98,8 @@ class VocabSwipeApp {
     this.audioJaVal = document.getElementById('audio-ja-val');
     this.btnAudioTestEn = document.getElementById('btn-audio-test-en');
     this.btnAudioTestJa = document.getElementById('btn-audio-test-ja');
+    this.btnVibrateToggle = document.getElementById('btn-vibrate-toggle');
+    this.vibrateStateVal = document.getElementById('vibrate-state-val');
     this.btnVibrateTest = document.getElementById('btn-vibrate-test');
     this.vibrateTestStatus = document.getElementById('vibrate-test-status');
     this.headerTimerBadge = document.getElementById('header-timer-badge');
@@ -211,9 +214,18 @@ class VocabSwipeApp {
         btn.classList.toggle('active', Number(btn.dataset.boost) === s.masterPercent);
       });
     }
+
+    if (this.vibrateStateVal) {
+      this.vibrateStateVal.textContent = this.vibrationEnabled ? 'ON' : 'OFF';
+      this.vibrateStateVal.style.color = this.vibrationEnabled ? '#34d399' : '#94a3b8';
+    }
+    if (this.btnVibrateToggle) {
+      this.btnVibrateToggle.textContent = this.vibrationEnabled ? '📳 OFFにする' : '📳 ONにする';
+    }
   }
 
-  vibrate(pattern) {
+  vibrate(pattern, force = false) {
+    if (!force && !this.vibrationEnabled) return false;
     try {
       if (navigator && typeof navigator.vibrate === 'function') {
         return !!navigator.vibrate(pattern);
@@ -1164,6 +1176,7 @@ class VocabSwipeApp {
     this.progressBar.style.width = '100%';
     this.completeOverlay.style.display = 'flex';
     this.btnNextSession.onclick = null;
+    speechService.playCompleteChime();
 
     if (this.currentMode === AppMode.DAY_STUDY) {
       // 日中スキマ学習: 間違えた単語を抽出
@@ -1595,6 +1608,8 @@ class VocabSwipeApp {
             await this.startRetentionTest(0);
           } else if (selectedMode === AppMode.RETENTION_7D) {
             await this.startRetentionTest(1);
+          } else if (selectedMode === AppMode.CONFIRMATION_TEST) {
+            await this.startConfirmationTest();
           } else {
             this.currentMode = selectedMode;
             await this.setupDeck();
@@ -1768,6 +1783,16 @@ class VocabSwipeApp {
       if (this.btnAudioTestJa) {
         this.btnAudioTestJa.addEventListener('click', () => playTestSample('ja'));
       }
+      if (this.btnVibrateToggle) {
+        this.btnVibrateToggle.addEventListener('click', () => {
+          this.vibrationEnabled = !this.vibrationEnabled;
+          localStorage.setItem('vocab_vibration_enabled', String(this.vibrationEnabled));
+          this.updateSoundUI();
+          if (this.vibrationEnabled) {
+            this.vibrate(70);
+          }
+        });
+      }
       if (this.btnVibrateTest) {
         this.btnVibrateTest.addEventListener('click', () => {
           const supported = !!(navigator && typeof navigator.vibrate === 'function');
@@ -1779,7 +1804,7 @@ class VocabSwipeApp {
             }
             return;
           }
-          const ok = this.vibrate([110, 70, 110]);
+          const ok = this.vibrate([110, 70, 110], true);
           if (this.vibrateTestStatus) {
             this.vibrateTestStatus.style.display = 'block';
             if (ok) {

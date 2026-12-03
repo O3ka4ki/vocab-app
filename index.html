@@ -6,7 +6,7 @@
   <title>VocabSwipe - 100単語スワイプ学習</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#090d16">
-  <link rel="stylesheet" href="css/style.css?v=58">
+  <link rel="stylesheet" href="css/style.css?v=59">
 </head>
 <body>
 
@@ -298,6 +298,13 @@
           </div>
           <span class="option-badge" style="color: #34d399;">7日後</span>
         </div>
+        <div class="mode-option-item" data-mode="confirm_test">
+          <div class="option-left">
+            <span class="option-title">🎯 暗記済み確認テスト（100問）</span>
+            <span class="option-desc">暗記済みから一番古い順に100問を選びランダム出題</span>
+          </div>
+          <span class="option-badge" style="color: #a5b4fc;">確認</span>
+        </div>
       </div>
     </div>
   </div>
@@ -382,14 +389,21 @@
         </div>
 
         <div class="audio-slider-group">
-          <button class="btn-action-secondary" id="btn-vibrate-test" style="width: 100%;">📳 バイブレーションテスト</button>
+          <div class="audio-slider-header">
+            <span class="audio-slider-label">バイブレーション</span>
+            <strong class="audio-slider-val" id="vibrate-state-val">ON</strong>
+          </div>
+          <div class="audio-test-row">
+            <button class="btn-action-secondary" id="btn-vibrate-toggle">📳 ON / OFF 切替</button>
+            <button class="btn-action-secondary" id="btn-vibrate-test">テスト振動</button>
+          </div>
           <div id="vibrate-test-status" style="font-size: 0.78rem; color: #94a3b8; text-align: center; display: none;"></div>
         </div>
       </div>
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=58"></script>
+  <script type="module" src="js/app.js?v=59"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let refreshing = false;
@@ -400,7 +414,7 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=58').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=59').then((reg) => {
           reg.update();
         }).catch(() => {});
       });

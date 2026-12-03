@@ -340,6 +340,46 @@ class SpeechService {
     this.playBoostedAudio('ja', wordId, cleanText, 'ja-JP');
   }
 
+  /**
+   * 1周・テスト完了時の軽い効果音（派手すぎないシンプルな2音チャイム）
+   */
+  playCompleteChime() {
+    if (this.isMuted) return;
+    const ctx = this.initAudioEngine();
+    if (!ctx) return;
+
+    try {
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+
+      const now = ctx.currentTime;
+      // 音楽併用時でも聞き取れるよう控えめにブースト連動（耳を痛めない上限に抑える）
+      const peakGain = Math.min(0.45, Math.max(0.16, 0.14 + this.masterBoost * 0.045));
+      const dest = this.compressorNode || ctx.destination;
+
+      const playTone = (freq, startOffset, duration) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + startOffset);
+
+        gain.gain.setValueAtTime(0.0001, now + startOffset);
+        gain.gain.linearRampToValueAtTime(peakGain, now + startOffset + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
+
+        osc.connect(gain);
+        gain.connect(dest);
+        osc.start(now + startOffset);
+        osc.stop(now + startOffset + duration + 0.02);
+      };
+
+      // さりげない「ポロン」の2音（D5 -> A5）
+      playTone(587.33, 0, 0.14);
+      playTone(880.0, 0.09, 0.2);
+    } catch (e) {}
+  }
+
   speakFallbackTTS(text, lang = 'en-US') {
     if (!this.synth || !text) return;
 
