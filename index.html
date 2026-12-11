@@ -6,7 +6,7 @@
   <title>VocabSwipe - 100単語スワイプ学習</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#090d16">
-  <link rel="stylesheet" href="css/style.css?v=61">
+  <link rel="stylesheet" href="css/style.css?v=62">
 </head>
 <body>
 
@@ -46,10 +46,6 @@
       <span class="timer-badge" id="header-timer-badge" style="display: none;" title="30分リセットまでの残り時間">⏳ <span id="header-timer-text">30:00</span></span>
       <span class="mode-badge" id="mode-badge" title="タップしてモード切り替え">日中 ▾</span>
       <button class="pocket-mode-btn" id="btn-pocket-mode" title="ポケットモード（誤操作防止・全画面・省電力）">🔒</button>
-      <button class="sync-badge-btn" id="btn-sync" title="クラウド同期 (タップで詳細)">
-        <span id="sync-icon">☁️</span>
-        <span id="sync-text" class="sync-text">同期</span>
-      </button>
     </div>
   </header>
 
@@ -308,42 +304,6 @@
       </div>
     </div>
   </div>
-  <!-- Cloud Sync Modal -->
-  <div class="modal-overlay" id="sync-modal">
-    <div class="bottom-sheet sync-sheet">
-      <div class="sheet-header">
-        <h3 class="sheet-title">☁️ クラウド同期</h3>
-        <button class="sheet-close-btn" id="sync-modal-close-btn">✕</button>
-      </div>
-      <div class="sync-modal-content">
-        <div class="sync-status-card">
-          <div class="sync-status-row">
-            <span class="sync-status-label">接続状態</span>
-            <span class="sync-status-val" id="sync-connection-text">オンライン</span>
-          </div>
-          <div class="sync-status-row">
-            <span class="sync-status-label">最終同期</span>
-            <span class="sync-status-val" id="sync-last-time">未同期</span>
-          </div>
-          <div class="sync-status-detail" id="sync-detail-text"></div>
-        </div>
-
-        <div class="sync-actions-group">
-          <button class="btn-action" id="btn-do-sync">
-            <span>🔄</span> 今すぐ差分同期
-          </button>
-          <button class="btn-action-secondary" id="btn-force-upload">
-            <span>⬆️</span> PCの全単語をクラウドへ一括送信
-          </button>
-        </div>
-
-        <p class="sync-note">
-          💡 <strong>オフラインでも安心</strong><br>
-          ネットがない場所（地下鉄など）でもアプリ内の単語で学習できます。次回オンラインになった際に自動同期されます。
-        </p>
-      </div>
-    </div>
-  </div>
 
   <!-- Audio Volume Slider Modal -->
   <div class="modal-overlay" id="audio-modal">
@@ -403,7 +363,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=61"></script>
+  <script type="module" src="js/app.js?v=62"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let refreshing = false;
@@ -414,7 +374,7 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=61').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=62').then((reg) => {
           reg.update();
         }).catch(() => {});
       });

@@ -1,9 +1,8 @@
-import { db, IS_GUEST_PROFILE } from './db.js';
+import { db } from './db.js';
 import { engine, AppMode, RETENTION_CONFIG } from './engine.js';
 import { SwipeController } from './swipe.js';
 import { speechService } from './speech.js';
 import { parseCSV, cleanMeaningTag } from './importer.js';
-import { syncManager, SyncStatus } from './sync.js';
 
 const DATA_VERSION = 22;
 
@@ -143,18 +142,6 @@ class VocabSwipeApp {
     this.btnNextSession = document.getElementById('btn-next-session');
     this.btnResetFull = document.getElementById('btn-reset-full');
 
-    // Cloud Sync Elements
-    this.btnSync = document.getElementById('btn-sync');
-    this.syncIcon = document.getElementById('sync-icon');
-    this.syncText = document.getElementById('sync-text');
-    this.syncModal = document.getElementById('sync-modal');
-    this.syncModalCloseBtn = document.getElementById('sync-modal-close-btn');
-    this.btnDoSync = document.getElementById('btn-do-sync');
-    this.btnForceUpload = document.getElementById('btn-force-upload');
-    this.syncConnectionText = document.getElementById('sync-connection-text');
-    this.syncLastTime = document.getElementById('sync-last-time');
-    this.syncDetailText = document.getElementById('sync-detail-text');
-
     // Swipe Controller (第5引数でスワイプ確定時の同期コンテキスト内でバイブを発火させる)
     this.swipe = new SwipeController(
       this.card,
@@ -260,10 +247,6 @@ class VocabSwipeApp {
       // モーダルが開いていれば閉じる
       if (this.modeModal && this.modeModal.classList.contains('open')) {
         this.modeModal.classList.remove('open');
-        return;
-      }
-      if (this.syncModal && this.syncModal.classList.contains('open')) {
-        this.syncModal.classList.remove('open');
         return;
       }
       if (this.audioModal && this.audioModal.classList.contains('open')) {
@@ -389,85 +372,6 @@ class VocabSwipeApp {
     return streak;
   }
 
-  updateSyncUI(status, isOnline, detail = '') {
-    if (!this.btnSync) return;
-
-    this.btnSync.classList.remove('syncing', 'offline', 'error');
-
-    if (!isOnline) {
-      this.btnSync.classList.add('offline');
-      if (this.syncIcon) this.syncIcon.textContent = '📶';
-      if (this.syncText) this.syncText.textContent = 'オフライン';
-    } else if (status === SyncStatus.SYNCING) {
-      this.btnSync.classList.add('syncing');
-      if (this.syncIcon) this.syncIcon.textContent = '🔄';
-      if (this.syncText) this.syncText.textContent = '同期中';
-    } else if (status === SyncStatus.ERROR) {
-      this.btnSync.classList.add('error');
-      if (this.syncIcon) this.syncIcon.textContent = '⚠️';
-      if (this.syncText) this.syncText.textContent = 'エラー';
-    } else {
-      if (this.syncIcon) this.syncIcon.textContent = '☁️';
-      if (this.syncText) this.syncText.textContent = '同期済';
-    }
-
-    if (this.syncConnectionText) {
-      this.syncConnectionText.textContent = isOnline ? 'オンライン (接続良好)' : 'オフライン (端末内学習可)';
-      this.syncConnectionText.style.color = isOnline ? '#34d399' : '#94a3b8';
-    }
-
-    if (this.syncDetailText && detail) {
-      this.syncDetailText.textContent = detail;
-    }
-  }
-
-  async refreshSyncModalInfo() {
-    const lastSyncAt = await db.getState('last_cloud_sync_at', null);
-    if (this.syncLastTime) {
-      if (lastSyncAt) {
-        const d = new Date(lastSyncAt);
-        const timeStr = `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-        this.syncLastTime.textContent = timeStr;
-      } else {
-        this.syncLastTime.textContent = '未同期';
-      }
-    }
-  }
-
-  async handleManualSync() {
-    if (this.btnDoSync) this.btnDoSync.disabled = true;
-    try {
-      const res = await syncManager.sync();
-      if (res && res.pullCount > 0) {
-        this.allWords = await db.getAllWords();
-        await this.setupDeck();
-        this.updateDashboardStats();
-        this.showCurrentWord();
-      }
-    } finally {
-      if (this.btnDoSync) this.btnDoSync.disabled = false;
-      await this.refreshSyncModalInfo();
-    }
-  }
-
-  async handleForceUpload() {
-    const count = this.allWords.length;
-    if (!confirm(`端末内の全単語（${count}語）をクラウドへアップロードしますか？\n※PCで増やした単語がスマホに自動同期されるようになります。`)) {
-      return;
-    }
-
-    if (this.btnForceUpload) this.btnForceUpload.disabled = true;
-    try {
-      const res = await syncManager.forceUploadAllWords();
-      alert(`アップロード完了！\n${res.pushCount} 件の単語をクラウドに同期しました。スマホ側を開くと自動で同期されます。`);
-    } catch (err) {
-      alert('アップロードに失敗しました: ' + (err.message || err));
-    } finally {
-      if (this.btnForceUpload) this.btnForceUpload.disabled = false;
-      await this.refreshSyncModalInfo();
-    }
-  }
-
   async start() {
     await db.init();
     
@@ -498,35 +402,6 @@ class VocabSwipeApp {
     this.updateSoundUI();
     await this.updateStreakUI();
     this.startTimerLoop();
-
-    // 他の人用プロフィールではクラウド同期を完全無効化（ローカル専用）
-    if (IS_GUEST_PROFILE) {
-      if (this.btnSync) {
-        this.btnSync.style.display = 'none';
-      }
-      return;
-    }
-
-    // クラウド同期の初期化 & リスナー登録
-    syncManager.onStatusChange((status, isOnline, detail) => {
-      this.updateSyncUI(status, isOnline, detail);
-    });
-    syncManager.init();
-
-    // バックグラウンド自動同期 (新単語の取得＆ローカル変更の送信)
-    (async () => {
-      try {
-        const res = await syncManager.sync();
-        if (res && res.pullCount > 0) {
-          this.allWords = await db.getAllWords();
-          await this.setupDeck();
-          this.updateDashboardStats();
-          this.showCurrentWord();
-        }
-      } catch (e) {
-        console.log('[App] Initial cloud sync skipped:', e);
-      }
-    })();
   }
 
   async setupDeck() {
@@ -544,7 +419,6 @@ class VocabSwipeApp {
       await db.setState(`deck_${logicalDate}`, this.deck);
       await db.setState('last_day_study_deck', this.deck); // 直近学習デッキとして確実に保存！
       await db.setState('last_logical_date', logicalDate);
-      syncManager.markDeckDirty();
 
       // 30分経過チェック
       const startedAt = await db.getState('day_study_started_at', null);
@@ -1068,7 +942,6 @@ class VocabSwipeApp {
         else delete item.lastTestedAt;
 
         await db.saveWord(item);
-        syncManager.markWordDirty(item.id);
         this.updateDashboardStats();
       }
     }
@@ -1124,7 +997,6 @@ class VocabSwipeApp {
         currentItem.learnedStage = 0;
       }
       await db.saveWord(currentItem);
-      syncManager.markWordDirty(currentItem.id);
     } else if (this.currentMode === AppMode.RETENTION_7D) {
       // 📗 7日後定着テスト: ◯ ➔ 👑 暗記済み(mastered)へ昇格、✕ ➔ 学習中(learning)へ降格
       if (isPass) {
@@ -1142,7 +1014,6 @@ class VocabSwipeApp {
         currentItem.learnedStage = 0;
       }
       await db.saveWord(currentItem);
-      syncManager.markWordDirty(currentItem.id);
     } else if (this.currentMode === AppMode.CONFIRMATION_TEST) {
       // 🎯 暗記済み確認テスト: ◯ ➔ 最終テスト日時を更新、✕ ➔ 学習中へ降格＆持ち越し
       if (isPass) {
@@ -1158,7 +1029,6 @@ class VocabSwipeApp {
         currentItem.lastTestedAt = now;
       }
       await db.saveWord(currentItem);
-      syncManager.markWordDirty(currentItem.id);
     } else if (this.currentMode === AppMode.SCREENING) {
       // スクリーニング: ◯なら即座に完全暗記済み(mastered)へ、✕なら学習中(learning)へ
       if (isPass) {
@@ -1170,7 +1040,6 @@ class VocabSwipeApp {
         currentItem.learnedStage = 0;
       }
       await db.saveWord(currentItem);
-      syncManager.markWordDirty(currentItem.id);
       
       // 途中経過もDBに保存（リロードしても絶対に消えないようにする）
       await db.setState('screening_results', this.deck.results);
@@ -1253,7 +1122,6 @@ class VocabSwipeApp {
             unknownCount++;
           }
           await db.saveWord(w);
-          syncManager.markWordDirty(w.id);
         }
       }
 
@@ -1268,10 +1136,8 @@ class VocabSwipeApp {
       this.deck = engine.generateDailyDeck(this.allWords, [], null);
       await db.setState(`deck_${logicalDate}`, this.deck);
       await db.setState('last_day_study_deck', this.deck);
-      syncManager.markDeckDirty();
 
       // クラウドへ即座に送信
-      syncManager.sync();
 
       this.btnNextSession.onclick = async () => {
         this.currentMode = AppMode.DAY_STUDY;
@@ -1292,7 +1158,6 @@ class VocabSwipeApp {
       }
 
       await this.updateDashboardStats();
-      syncManager.sync();
 
       const stats = engine.getRetentionStats(this.allWords);
       const remainingReady = is3d ? stats.stage0ReadyCount : stats.stage1ReadyCount;
@@ -1351,7 +1216,6 @@ class VocabSwipeApp {
 
       this.btnNextSession.textContent = '📊 全体進捗へ戻る';
       await this.updateDashboardStats();
-      syncManager.sync();
 
     } else if (this.currentMode === AppMode.MORNING_TEST) {
       const failedIds = [];
@@ -1372,14 +1236,12 @@ class VocabSwipeApp {
           w.learnedAt = now;
           promotedToLearned++;
           await db.saveWord(w);
-          syncManager.markWordDirty(w.id);
         } else {
           // 不正解 ➔ 🔥 学習中 (learning) に転落し、本日のデッキへ持ち越し
           failedIds.push(wid);
           w.status = 'learning';
           w.learnedStage = 0;
           await db.saveWord(w);
-          syncManager.markWordDirty(w.id);
         }
       }
 
@@ -1392,7 +1254,6 @@ class VocabSwipeApp {
       await db.setState(`deck_${logicalDate}`, this.deck);
       await db.setState('last_day_study_deck', this.deck);
       await db.setState('last_logical_date', logicalDate);
-      syncManager.markDeckDirty();
 
       // 朝テストの進行状況を初期化
       await db.setState('morning_test_current_index', 0);
@@ -1425,7 +1286,6 @@ class VocabSwipeApp {
       }
 
       await this.updateDashboardStats();
-      syncManager.sync();
     } else {
       this.completeIcon.textContent = '🎉';
       this.completeTitle.textContent = 'セッション完了！';
@@ -1479,7 +1339,6 @@ class VocabSwipeApp {
     }
     await db.setState(`deck_${logicalDate}`, this.deck);
     await db.setState('last_day_study_deck', this.deck);
-    syncManager.markDeckDirty();
 
     const wordMap = new Map(this.allWords.map(w => [w.id, w]));
     this.queue = (this.deck.wordIds || []).map(id => wordMap.get(id)).filter(Boolean);
@@ -1555,36 +1414,6 @@ class VocabSwipeApp {
   }
 
   bindEvents() {
-    // タブ切り替え
-    
-    // クラウド同期モーダル
-    if (this.btnSync && this.syncModal) {
-      this.btnSync.addEventListener('click', async () => {
-        await this.refreshSyncModalInfo();
-        this.syncModal.classList.add('open');
-      });
-
-      if (this.syncModalCloseBtn) {
-        this.syncModalCloseBtn.addEventListener('click', () => {
-          this.syncModal.classList.remove('open');
-        });
-      }
-
-      this.syncModal.addEventListener('click', (e) => {
-        if (e.target === this.syncModal) {
-          this.syncModal.classList.remove('open');
-        }
-      });
-
-      if (this.btnDoSync) {
-        this.btnDoSync.addEventListener('click', () => this.handleManualSync());
-      }
-
-      if (this.btnForceUpload) {
-        this.btnForceUpload.addEventListener('click', () => this.handleForceUpload());
-      }
-    }
-
     // モード切り替えモーダル
     this.modeModal = document.getElementById('mode-modal');
     this.modalCloseBtn = document.getElementById('modal-close-btn');

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vocab-master-v61';
+const CACHE_NAME = 'vocab-master-v62';
 const AUDIO_CACHE_NAME = 'vocab-audio-v1';
 const ASSETS = [
   './',
@@ -11,8 +11,6 @@ const ASSETS = [
   './js/swipe.js',
   './js/importer.js',
   './js/speech.js',
-  './js/sync.js',
-  './js/firebase-config.js',
   './manifest.json',
   './samples/sample_words.csv',
   './samples/kin_no_phrase.csv'
