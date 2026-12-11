@@ -1,8 +1,36 @@
 /**
- * db.js - IndexedDB 単語・デッキ永続化
+ * db.js - IndexedDB 単語・デッキ永続化（マルチプロフィール対応）
+ * URLパラメータ ?user=xxx で端末内DBを完全分離し、一度開けばホーム画面起動でも記憶する
  */
-const DB_NAME = 'Method100DB';
+const DEFAULT_DB_NAME = 'Method100DB';
+const PROFILE_STORAGE_KEY = 'vocab_active_profile';
 const DB_VERSION = 1;
+
+function resolveActiveProfile() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const rawParam = params.get('user');
+    if (rawParam !== null) {
+      const trimmed = rawParam.trim();
+      if (!trimmed || trimmed === 'default' || trimmed === 'owner') {
+        localStorage.removeItem(PROFILE_STORAGE_KEY);
+        return '';
+      }
+      const safe = trimmed.replace(/[^a-zA-Z0-9_\-\u3040-\u30ff\u4e00-\u9fff]/g, '').slice(0, 32);
+      if (safe) {
+        localStorage.setItem(PROFILE_STORAGE_KEY, safe);
+        return safe;
+      }
+    }
+    return localStorage.getItem(PROFILE_STORAGE_KEY) || '';
+  } catch (e) {
+    return '';
+  }
+}
+
+export const ACTIVE_PROFILE = resolveActiveProfile();
+export const IS_GUEST_PROFILE = ACTIVE_PROFILE.length > 0;
+const DB_NAME = IS_GUEST_PROFILE ? `${DEFAULT_DB_NAME}_profile_${ACTIVE_PROFILE}` : DEFAULT_DB_NAME;
 
 class MethodDB {
   constructor() {

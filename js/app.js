@@ -1,4 +1,4 @@
-import { db } from './db.js';
+import { db, IS_GUEST_PROFILE } from './db.js';
 import { engine, AppMode, RETENTION_CONFIG } from './engine.js';
 import { SwipeController } from './swipe.js';
 import { speechService } from './speech.js';
@@ -498,6 +498,14 @@ class VocabSwipeApp {
     this.updateSoundUI();
     await this.updateStreakUI();
     this.startTimerLoop();
+
+    // 他の人用プロフィールではクラウド同期を完全無効化（ローカル専用）
+    if (IS_GUEST_PROFILE) {
+      if (this.btnSync) {
+        this.btnSync.style.display = 'none';
+      }
+      return;
+    }
 
     // クラウド同期の初期化 & リスナー登録
     syncManager.onStatusChange((status, isOnline, detail) => {

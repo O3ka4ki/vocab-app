@@ -8,7 +8,7 @@
  */
 
 import { firebaseConfig, isFirebaseConfigured } from './firebase-config.js';
-import { db } from './db.js';
+import { db, IS_GUEST_PROFILE } from './db.js';
 
 // Firebase SDK (CDN / ES Modules)
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
@@ -47,12 +47,14 @@ class SyncManager {
     // ネットワーク状態監視
     window.addEventListener('online', () => {
       this.isOnline = true;
+      if (IS_GUEST_PROFILE) return;
       this.notifyStatus(SyncStatus.ONLINE);
       this.sync();
     });
 
     window.addEventListener('offline', () => {
       this.isOnline = false;
+      if (IS_GUEST_PROFILE) return;
       this.notifyStatus(SyncStatus.OFFLINE);
     });
   }
@@ -70,6 +72,10 @@ class SyncManager {
   }
 
   init() {
+    if (IS_GUEST_PROFILE) {
+      console.log('[Sync] Local-only profile mode: cloud sync disabled.');
+      return false;
+    }
     if (this.initialized) return true;
     if (!isFirebaseConfigured()) {
       console.warn('[Sync] Firebase config is not set.');
@@ -94,6 +100,7 @@ class SyncManager {
    * 単語が学習等で更新されたことを通知（デバウンスして後でまとめて同期）
    */
   markWordDirty(wordId) {
+    if (IS_GUEST_PROFILE) return;
     this.dirtyWordIds.add(wordId);
     this.scheduleDebouncedSync();
   }
@@ -102,11 +109,13 @@ class SyncManager {
    * デッキや持ち越し等の学習状態が更新されたことを通知
    */
   markDeckDirty() {
+    if (IS_GUEST_PROFILE) return;
     this.dirtyDeck = true;
     this.scheduleDebouncedSync();
   }
 
   scheduleDebouncedSync(delayMs = 5000) {
+    if (IS_GUEST_PROFILE) return;
     if (this.syncTimeout) {
       clearTimeout(this.syncTimeout);
     }
@@ -120,6 +129,9 @@ class SyncManager {
    * @param {boolean} forceAll - 強制的に全単語をクラウドへ送信するか
    */
   async sync(forceAll = false) {
+    if (IS_GUEST_PROFILE) {
+      return { success: false, reason: 'local_only' };
+    }
     if (!this.initialized && !this.init()) {
       return { success: false, reason: 'unconfigured' };
     }
