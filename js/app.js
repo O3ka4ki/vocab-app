@@ -62,6 +62,9 @@ class VocabSwipeApp {
     this.retention7dSummary = document.getElementById('retention-7d-summary');
     this.btnStartRetention3d = document.getElementById('btn-start-retention-3d');
     this.btnStartRetention7d = document.getElementById('btn-start-retention-7d');
+    this.btnExportBackup = document.getElementById('btn-export-backup');
+    this.btnImportBackup = document.getElementById('btn-import-backup');
+    this.inputImportBackup = document.getElementById('input-import-backup');
 
     // Header Streak Badge
     this.headerStreakText = document.getElementById('header-streak-text');
@@ -1476,6 +1479,21 @@ class VocabSwipeApp {
     // 確認テスト開始ボタン
     this.btnStartConfirmTest.addEventListener('click', () => this.startConfirmationTest());
 
+    // バックアップ書き出し・復元ボタン
+    if (this.btnExportBackup) {
+      this.btnExportBackup.addEventListener('click', () => this.exportBackupJSON());
+    }
+    if (this.btnImportBackup && this.inputImportBackup) {
+      this.btnImportBackup.addEventListener('click', () => {
+        this.inputImportBackup.value = '';
+        this.inputImportBackup.click();
+      });
+      this.inputImportBackup.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) this.importBackupJSON(file);
+      });
+    }
+
     // ポケットモード開始ボタン & 長押し解除バー (1.2秒)
     if (this.btnPocketMode) {
       this.btnPocketMode.addEventListener('click', () => this.enterPocketMode());
@@ -1774,6 +1792,130 @@ class VocabSwipeApp {
       this.allWords = wordsWithStatus;
     } catch (e) {
       console.log('Sample load skipped:', e);
+    }
+  }
+
+  /**
+   * 学習データをJSONファイルとして書き出し（スマホ共有シート優先・PCはダウンロード）
+   */
+  async exportBackupJSON() {
+    try {
+      const words = await db.getAllWords();
+      const logicalDate = engine.getLogicalDate();
+      const stateKeys = [
+        'data_version',
+        'carryover_ids',
+        'streak_count',
+        'last_streak_date',
+        'last_logical_date',
+        'last_day_study_deck',
+        `deck_${logicalDate}`
+      ];
+      const appState = {};
+      for (const k of stateKeys) {
+        const val = await db.getState(k, null);
+        if (val !== null) appState[k] = val;
+      }
+
+      const payload = {
+        app: 'VocabMaster',
+        backupVersion: 1,
+        exportedAt: new Date().toISOString(),
+        wordCount: words.length,
+        words,
+        appState
+      };
+
+      const jsonStr = JSON.stringify(payload);
+      const now = new Date();
+      const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+      const filename = `vocab_backup_${ymd}.json`;
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+
+      // スマホの共有シート（LINE Keepメモ・Googleドライブ等へ直接送信）を優先
+      if (navigator.share && navigator.canShare) {
+        try {
+          const file = new File([blob], filename, { type: 'application/json' });
+          if (navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              title: 'VocabMaster 学習データバックアップ',
+              files: [file]
+            });
+            return;
+          }
+        } catch (shareErr) {
+          // ユーザーキャンセルの場合はダウンロードせず終了
+          if (shareErr && shareErr.name === 'AbortError') return;
+        }
+      }
+
+      // フォールバック: 通常ファイルダウンロード
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      alert('バックアップの作成に失敗しました: ' + (err.message || err));
+    }
+  }
+
+  /**
+   * JSONバックアップファイルから学習データを復元
+   */
+  async importBackupJSON(file) {
+    try {
+      const text = await file.text();
+      const data = JSON.parse(text);
+
+      if (!data || !Array.isArray(data.words) || data.words.length === 0) {
+        alert('有効な VocabMaster のバックアップファイルではありません。');
+        return;
+      }
+
+      const exportedStr = data.exportedAt
+        ? new Date(data.exportedAt).toLocaleString('ja-JP')
+        : '不明';
+      const masteredCount = data.words.filter(w => w.status === 'mastered').length;
+      const learnedCount = data.words.filter(w => w.status === 'learned' || w.status === 'weekly_pending').length;
+
+      const ok = confirm(
+        `バックアップから学習データを復元しますか？\n\n` +
+        `・保存日時: ${exportedStr}\n` +
+        `・収録単語: ${data.words.length} 語\n` +
+        `・暗記済み: ${masteredCount} 語 / 学習済み: ${learnedCount} 語\n\n` +
+        `※現在のこの端末の学習データは上書きされます。`
+      );
+      if (!ok) return;
+
+      await db.clearAllWords();
+      await db.saveWordsBulk(data.words);
+
+      if (data.appState && typeof data.appState === 'object') {
+        for (const [k, v] of Object.entries(data.appState)) {
+          await db.setState(k, v);
+        }
+      }
+      await db.setState('data_version', DATA_VERSION);
+
+      // 途中進行フラグをリセットして綺麗に再開
+      await db.setState('day_study_started_at', null);
+      await db.setState('day_study_round_failed_ids', null);
+      await db.setState('day_study_current_index', 0);
+      await db.setState('day_study_round_results', {});
+
+      this.allWords = await db.getAllWords();
+      this.currentMode = AppMode.DAY_STUDY;
+      await this.setupDeck();
+      await this.updateDashboardStats();
+      await this.updateStreakUI();
+
+      alert(`復元が完了しました！\n（暗記済み ${masteredCount}語 / 学習済み ${learnedCount}語）`);
+    } catch (err) {
+      alert('バックアップの読み込みに失敗しました。\n正しいJSONファイルを選択してください。');
     }
   }
 }

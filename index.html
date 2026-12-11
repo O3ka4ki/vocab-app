@@ -6,7 +6,7 @@
   <title>VocabSwipe - 100単語スワイプ学習</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#090d16">
-  <link rel="stylesheet" href="css/style.css?v=62">
+  <link rel="stylesheet" href="css/style.css?v=63">
 </head>
 <body>
 
@@ -247,6 +247,24 @@
         </button>
       </div>
 
+      <!-- Data Backup / Transfer Card (JSON Export & Import) -->
+      <div class="test-hero-card backup-card" style="margin-top: 14px; border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(15, 23, 42, 0.6);">
+        <div class="test-card-header">
+          <span class="test-card-icon" style="background: rgba(148, 163, 184, 0.18);">💾</span>
+          <div>
+            <h3 class="test-card-title" style="color: #e2e8f0;">データのバックアップ・引き継ぎ</h3>
+          </div>
+        </div>
+        <p class="test-card-desc">
+          学習状況・3日/7日テストの進捗・連続日数をJSONファイルで保存できます。機種変更時はLINEのKeepメモやGoogleドライブ等に送っておき、新しいスマホから読み込んで引き継げます。
+        </p>
+        <div class="audio-test-row">
+          <button class="btn-action-secondary" id="btn-export-backup">📤 保存・共有</button>
+          <button class="btn-action-secondary" id="btn-import-backup">📥 復元する</button>
+        </div>
+        <input type="file" id="input-import-backup" accept=".json,application/json" style="display: none;">
+      </div>
+
     </div>
   </div>
 
@@ -363,7 +381,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=62"></script>
+  <script type="module" src="js/app.js?v=63"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let refreshing = false;
@@ -374,7 +392,7 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=62').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=63').then((reg) => {
           reg.update();
         }).catch(() => {});
       });
