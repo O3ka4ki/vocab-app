@@ -6,10 +6,40 @@ const DEFAULT_DB_NAME = 'Method100DB';
 const PROFILE_STORAGE_KEY = 'vocab_active_profile';
 const DB_VERSION = 1;
 
+function generateRandomProfileId() {
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  let id = 'u_';
+  const bytes = new Uint8Array(8);
+  if (window.crypto && window.crypto.getRandomValues) {
+    window.crypto.getRandomValues(bytes);
+    for (const b of bytes) id += chars[b % chars.length];
+  } else {
+    for (let i = 0; i < 8; i++) id += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return id;
+}
+
 function resolveActiveProfile() {
   try {
     const params = new URLSearchParams(window.location.search);
     const rawParam = params.get('user');
+    const isGuestFlag = params.get('guest') === '1';
+    const stored = localStorage.getItem(PROFILE_STORAGE_KEY) || '';
+
+    // グループLINE等の共通共有リンク (?user=new / ?user=auto / ?guest=1)
+    if (isGuestFlag || rawParam === 'new' || rawParam === 'auto' || rawParam === 'random') {
+      // すでにこの端末にIDが割り当て済みならそのまま維持（同じリンクを再度踏んでも進捗が消えない）
+      const profileId = stored || generateRandomProfileId();
+      localStorage.setItem(PROFILE_STORAGE_KEY, profileId);
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('guest');
+        url.searchParams.set('user', profileId);
+        window.history.replaceState(null, '', url.toString());
+      } catch (e) {}
+      return profileId;
+    }
+
     if (rawParam !== null) {
       const trimmed = rawParam.trim();
       if (!trimmed || trimmed === 'default' || trimmed === 'owner') {
@@ -22,7 +52,7 @@ function resolveActiveProfile() {
         return safe;
       }
     }
-    return localStorage.getItem(PROFILE_STORAGE_KEY) || '';
+    return stored;
   } catch (e) {
     return '';
   }
