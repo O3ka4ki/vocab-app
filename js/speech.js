@@ -48,6 +48,10 @@ class SpeechService {
     const savedJaBal = parseFloat(localStorage.getItem('vocab_ja_balance'));
     this.jaBalance = (!Number.isNaN(savedJaBal) && savedJaBal >= 0.5 && savedJaBal <= 1.5) ? savedJaBal : 1.0;
 
+    // 再生速度 (0.7 〜 1.6 / デフォルト 1.0)
+    const savedRate = parseFloat(localStorage.getItem('vocab_playback_rate'));
+    this.playbackRate = (!Number.isNaN(savedRate) && savedRate >= 0.7 && savedRate <= 1.6) ? savedRate : 1.0;
+
     // Web Audio API ノード群
     this.audioCtx = null;
     this.preGainNode = null;
@@ -79,8 +83,16 @@ class SpeechService {
       enBalance: this.enBalance,
       enPercent: Math.round(this.enBalance * 100),
       jaBalance: this.jaBalance,
-      jaPercent: Math.round(this.jaBalance * 100)
+      jaPercent: Math.round(this.jaBalance * 100),
+      playbackRate: this.playbackRate
     };
+  }
+
+  setPlaybackRate(rate) {
+    const clamped = Math.min(1.6, Math.max(0.7, Number(rate) || 1.0));
+    this.playbackRate = Math.round(clamped * 100) / 100;
+    localStorage.setItem('vocab_playback_rate', String(this.playbackRate));
+    return this.getAudioSettings();
   }
 
   setMasterBoost(gain) {
@@ -309,6 +321,7 @@ class SpeechService {
 
           const source = this.audioCtx.createBufferSource();
           source.buffer = buffer;
+          source.playbackRate.value = this.playbackRate;
           source.connect(this.preGainNode);
           source.onended = () => {
             if (this.currentSource === source) {
@@ -398,13 +411,13 @@ class SpeechService {
     if (lang.startsWith('ja')) {
       utter.lang = 'ja-JP';
       if (this.jaVoice) utter.voice = this.jaVoice;
-      utter.rate = this.jaRate;
+      utter.rate = Math.min(2.0, Math.max(0.5, this.jaRate * this.playbackRate));
       utter.pitch = 1.0;
       utter.volume = Math.min(1.0, this.masterBoost * this.jaBalance);
     } else {
       utter.lang = 'en-US';
       if (this.enVoice) utter.voice = this.enVoice;
-      utter.rate = this.rate;
+      utter.rate = Math.min(2.0, Math.max(0.5, this.rate * this.playbackRate));
       utter.pitch = 1.0;
       utter.volume = Math.min(1.0, this.masterBoost * this.enBalance);
     }

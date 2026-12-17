@@ -107,6 +107,8 @@ class VocabSwipeApp {
     this.audioModalCloseBtn = document.getElementById('audio-modal-close-btn');
     this.audioMasterSlider = document.getElementById('audio-master-slider');
     this.audioMasterVal = document.getElementById('audio-master-val');
+    this.audioRateSlider = document.getElementById('audio-rate-slider');
+    this.audioRateVal = document.getElementById('audio-rate-val');
     this.audioEnSlider = document.getElementById('audio-en-slider');
     this.audioEnVal = document.getElementById('audio-en-val');
     this.audioJaSlider = document.getElementById('audio-ja-slider');
@@ -208,13 +210,18 @@ class VocabSwipeApp {
 
       if (this.audioMasterSlider) this.audioMasterSlider.value = String(s.masterPercent);
       if (this.audioMasterVal) this.audioMasterVal.textContent = `${s.masterPercent}%`;
+      if (this.audioRateSlider) this.audioRateSlider.value = String(Math.round(s.playbackRate * 100));
+      if (this.audioRateVal) this.audioRateVal.textContent = `${s.playbackRate.toFixed(2)}x`;
       if (this.audioEnSlider) this.audioEnSlider.value = String(s.enPercent);
       if (this.audioEnVal) this.audioEnVal.textContent = `${s.enPercent}%`;
       if (this.audioJaSlider) this.audioJaSlider.value = String(s.jaPercent);
       if (this.audioJaVal) this.audioJaVal.textContent = `${s.jaPercent}%`;
 
-      document.querySelectorAll('.audio-preset-btn').forEach(btn => {
+      document.querySelectorAll('.audio-preset-btn[data-boost]').forEach(btn => {
         btn.classList.toggle('active', Number(btn.dataset.boost) === s.masterPercent);
+      });
+      document.querySelectorAll('.audio-rate-preset-btn[data-rate]').forEach(btn => {
+        btn.classList.toggle('active', Math.abs(Number(btn.dataset.rate) - s.playbackRate) < 0.01);
       });
     }
 
@@ -1645,6 +1652,16 @@ class VocabSwipeApp {
         });
       }
 
+      if (this.audioRateSlider) {
+        this.audioRateSlider.addEventListener('input', (e) => {
+          speechService.setPlaybackRate(Number(e.target.value) / 100);
+          this.updateSoundUI();
+        });
+        this.audioRateSlider.addEventListener('change', () => {
+          playTestSample('en');
+        });
+      }
+
       if (this.audioEnSlider) {
         this.audioEnSlider.addEventListener('input', (e) => {
           speechService.setEnBalance(Number(e.target.value) / 100);
@@ -1665,9 +1682,17 @@ class VocabSwipeApp {
         });
       }
 
-      document.querySelectorAll('.audio-preset-btn').forEach(btn => {
+      document.querySelectorAll('.audio-preset-btn[data-boost]').forEach(btn => {
         btn.addEventListener('click', () => {
           speechService.setMasterBoost(Number(btn.dataset.boost) / 100);
+          this.updateSoundUI();
+          playTestSample('en');
+        });
+      });
+
+      document.querySelectorAll('.audio-rate-preset-btn[data-rate]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          speechService.setPlaybackRate(Number(btn.dataset.rate));
           this.updateSoundUI();
           playTestSample('en');
         });

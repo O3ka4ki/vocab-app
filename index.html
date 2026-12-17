@@ -6,7 +6,7 @@
   <title>VocabSwipe - 100単語スワイプ学習</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#090d16">
-  <link rel="stylesheet" href="css/style.css?v=64">
+  <link rel="stylesheet" href="css/style.css?v=65">
 </head>
 <body>
 
@@ -348,6 +348,20 @@
 
         <div class="audio-slider-group">
           <div class="audio-slider-header">
+            <span class="audio-slider-label">再生スピード</span>
+            <strong class="audio-slider-val" id="audio-rate-val">1.00x</strong>
+          </div>
+          <input type="range" class="audio-range" id="audio-rate-slider" min="70" max="160" step="5" value="100">
+          <div class="audio-preset-row">
+            <button class="audio-preset-btn audio-rate-preset-btn" data-rate="0.8">0.8x</button>
+            <button class="audio-preset-btn audio-rate-preset-btn" data-rate="1.0">標準 1.0x</button>
+            <button class="audio-preset-btn audio-rate-preset-btn" data-rate="1.2">速め 1.2x</button>
+            <button class="audio-preset-btn audio-rate-preset-btn" data-rate="1.4">超速 1.4x</button>
+          </div>
+        </div>
+
+        <div class="audio-slider-group">
+          <div class="audio-slider-header">
             <span class="audio-slider-label">英語の音量バランス</span>
             <strong class="audio-slider-val" id="audio-en-val">100%</strong>
           </div>
@@ -416,7 +430,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=64"></script>
+  <script type="module" src="js/app.js?v=65"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let refreshing = false;
@@ -427,7 +441,7 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=64').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=65').then((reg) => {
           reg.update();
         }).catch(() => {});
       });
