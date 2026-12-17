@@ -124,6 +124,17 @@ class MethodDB {
     });
   }
 
+  async deleteWord(id) {
+    await this.init();
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction(['words'], 'readwrite');
+      const store = tx.objectStore('words');
+      const req = store.delete(id);
+      req.onsuccess = () => resolve(true);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
   async clearAllWords() {
     await this.init();
     return new Promise((resolve, reject) => {

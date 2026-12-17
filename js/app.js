@@ -66,6 +66,19 @@ class VocabSwipeApp {
     this.btnImportBackup = document.getElementById('btn-import-backup');
     this.inputImportBackup = document.getElementById('input-import-backup');
 
+    // Add Custom Word Modal Elements
+    this.btnAddWord = document.getElementById('btn-add-word');
+    this.addWordModal = document.getElementById('add-word-modal');
+    this.addWordModalCloseBtn = document.getElementById('add-word-modal-close-btn');
+    this.addWordForm = document.getElementById('add-word-form');
+    this.inputNewWord = document.getElementById('input-new-word');
+    this.inputNewMeaning = document.getElementById('input-new-meaning');
+    this.inputNewExample = document.getElementById('input-new-example');
+    this.addWordFeedback = document.getElementById('add-word-feedback');
+    this.recentCustomSection = document.getElementById('recent-custom-section');
+    this.recentCustomCount = document.getElementById('recent-custom-count');
+    this.recentCustomList = document.getElementById('recent-custom-list');
+
     // Header Streak Badge
     this.headerStreakText = document.getElementById('header-streak-text');
 
@@ -254,6 +267,10 @@ class VocabSwipeApp {
       }
       if (this.audioModal && this.audioModal.classList.contains('open')) {
         this.audioModal.classList.remove('open');
+        return;
+      }
+      if (this.addWordModal && this.addWordModal.classList.contains('open')) {
+        this.addWordModal.classList.remove('open');
         return;
       }
 
@@ -1479,6 +1496,30 @@ class VocabSwipeApp {
     // 確認テスト開始ボタン
     this.btnStartConfirmTest.addEventListener('click', () => this.startConfirmationTest());
 
+    // 単語追加モーダル
+    if (this.btnAddWord && this.addWordModal) {
+      this.btnAddWord.addEventListener('click', () => this.openAddWordModal());
+
+      if (this.addWordModalCloseBtn) {
+        this.addWordModalCloseBtn.addEventListener('click', () => {
+          this.addWordModal.classList.remove('open');
+        });
+      }
+
+      this.addWordModal.addEventListener('click', (e) => {
+        if (e.target === this.addWordModal) {
+          this.addWordModal.classList.remove('open');
+        }
+      });
+
+      if (this.addWordForm) {
+        this.addWordForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          this.handleAddCustomWord();
+        });
+      }
+    }
+
     // バックアップ書き出し・復元ボタン
     if (this.btnExportBackup) {
       this.btnExportBackup.addEventListener('click', () => this.exportBackupJSON());
@@ -1684,6 +1725,8 @@ class VocabSwipeApp {
     });
 
     window.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable)) return;
+      if (this.addWordModal && this.addWordModal.classList.contains('open')) return;
       if (this.viewStudy.style.display === 'none') return;
       if (e.code === 'ArrowLeft') this.swipe.triggerSwipe('left');
       else if (e.code === 'ArrowRight') this.swipe.triggerSwipe('right');
@@ -1917,6 +1960,194 @@ class VocabSwipeApp {
     } catch (err) {
       alert('バックアップの読み込みに失敗しました。\n正しいJSONファイルを選択してください。');
     }
+  }
+
+  async openAddWordModal() {
+    if (!this.addWordModal) return;
+    if (this.addWordFeedback) this.addWordFeedback.style.display = 'none';
+    this.addWordModal.classList.add('open');
+    await this.renderRecentCustomWords();
+    if (this.inputNewWord) {
+      setTimeout(() => this.inputNewWord.focus(), 100);
+    }
+  }
+
+  async handleAddCustomWord() {
+    const wordText = (this.inputNewWord ? this.inputNewWord.value : '').trim();
+    const meaningText = (this.inputNewMeaning ? this.inputNewMeaning.value : '').trim();
+    const exampleText = (this.inputNewExample ? this.inputNewExample.value : '').trim();
+
+    if (!wordText || !meaningText) return;
+
+    this.allWords = await db.getAllWords();
+    const normalized = wordText.toLowerCase();
+    const existing = this.allWords.find(w => (w.word || '').trim().toLowerCase() === normalized);
+
+    if (existing) {
+      const statusLabelMap = {
+        mastered: '👑 暗記済み',
+        learned: '学習済み',
+        weekly_pending: '学習済み',
+        learning: '🔥 学習中',
+        unseen: '💤 未着手',
+        new: '💤 未着手'
+      };
+      const curLabel = statusLabelMap[existing.status] || '未着手';
+      const shouldReset = confirm(
+        `「${existing.word}」（${cleanMeaningTag(existing.meaning)}）はすでに登録されています（現在: ${curLabel}）。\n\n` +
+        `【🔥 学習中】に戻して本日の学習デッキに組み込みますか？`
+      );
+      if (!shouldReset) return;
+
+      existing.status = 'learning';
+      existing.learnedStage = 0;
+      if (exampleText) {
+        existing.example = existing.example ? `${existing.example} / ${exampleText}` : exampleText;
+      }
+      await db.saveWord(existing);
+
+      const carryovers = await db.getState('carryover_ids', []);
+      if (!carryovers.includes(existing.id)) {
+        carryovers.unshift(existing.id);
+        await db.setState('carryover_ids', carryovers);
+      }
+
+      await this.refreshAfterWordMutation(existing.id);
+      this.showAddWordFeedback(`🔄 「${existing.word}」を【学習中】に戻してデッキに追加しました！`);
+      this.clearAddWordInputs();
+      return;
+    }
+
+    // 新規ID採番（1184の事前生成MP3領域と絶対に衝突しないように 1185 以降を採番）
+    const maxId = this.allWords.reduce((max, w) => Math.max(max, Number(w.id) || 0), 1184);
+    const newWord = {
+      id: maxId + 1,
+      word: wordText,
+      meaning: cleanMeaningTag(meaningText),
+      phonetic: '',
+      example: exampleText,
+      category: '追加単語',
+      status: 'learning',
+      learnedStage: 0,
+      isCustom: true,
+      createdAt: Date.now()
+    };
+
+    await db.saveWord(newWord);
+
+    // 持ち越しリスト先頭に追加（本日の日中スキマ学習へ最優先で組み込む）
+    const carryovers = await db.getState('carryover_ids', []);
+    carryovers.unshift(newWord.id);
+    await db.setState('carryover_ids', carryovers);
+
+    await this.refreshAfterWordMutation(newWord.id);
+    this.showAddWordFeedback(`✅ 「${newWord.word}」を追加しました！（続けて入力できます）`);
+    this.clearAddWordInputs();
+    await this.renderRecentCustomWords();
+  }
+
+  clearAddWordInputs() {
+    if (this.inputNewWord) {
+      this.inputNewWord.value = '';
+      this.inputNewWord.focus();
+    }
+    if (this.inputNewMeaning) this.inputNewMeaning.value = '';
+    if (this.inputNewExample) this.inputNewExample.value = '';
+  }
+
+  showAddWordFeedback(message) {
+    if (!this.addWordFeedback) return;
+    this.addWordFeedback.textContent = message;
+    this.addWordFeedback.style.display = 'block';
+  }
+
+  async refreshAfterWordMutation(addedWordId = null) {
+    this.allWords = await db.getAllWords();
+    await this.updateDashboardStats();
+
+    // 現在「日中スキマ学習」を開いている場合はデッキも即座に最新化
+    if (this.currentMode === AppMode.DAY_STUDY) {
+      const logicalDate = engine.getLogicalDate();
+      const existingDeck = await db.getState(`deck_${logicalDate}`, null);
+      const carryovers = await db.getState('carryover_ids', []);
+      this.deck = engine.generateDailyDeck(this.allWords, carryovers, existingDeck);
+      await db.setState(`deck_${logicalDate}`, this.deck);
+      await db.setState('last_day_study_deck', this.deck);
+
+      // もし現在のキューが空（対象なし状態）だった場合は即座に表示を更新
+      if (this.queue.length === 0 && this.deck.wordIds.length > 0) {
+        const wordMap = new Map(this.allWords.map(w => [w.id, w]));
+        this.queue = this.deck.wordIds.map(id => wordMap.get(id)).filter(Boolean);
+        this.currentIndex = 0;
+        this.updateModeUI();
+        this.showCurrentWord(false);
+      } else if (addedWordId && this.deck.wordIds.includes(addedWordId) && !this.queue.some(w => w.id === addedWordId)) {
+        const addedObj = this.allWords.find(w => w.id === addedWordId);
+        if (addedObj) {
+          this.queue.push(addedObj);
+          this.updateModeUI();
+          if (this.cardNum && this.currentIndex < this.queue.length) {
+            this.cardNum.textContent = `${this.currentIndex + 1} / ${this.queue.length}`;
+          }
+        }
+      }
+    }
+  }
+
+  async renderRecentCustomWords() {
+    if (!this.recentCustomSection || !this.recentCustomList) return;
+    this.allWords = await db.getAllWords();
+    const customWords = this.allWords
+      .filter(w => w.isCustom || w.id > 1184)
+      .sort((a, b) => (b.createdAt || b.id) - (a.createdAt || a.id));
+
+    if (customWords.length === 0) {
+      this.recentCustomSection.style.display = 'none';
+      return;
+    }
+
+    this.recentCustomSection.style.display = 'flex';
+    if (this.recentCustomCount) {
+      this.recentCustomCount.textContent = `${customWords.length} 語`;
+    }
+
+    this.recentCustomList.innerHTML = '';
+    customWords.slice(0, 15).forEach(w => {
+      const row = document.createElement('div');
+      row.className = 'recent-custom-item';
+      row.innerHTML = `
+        <div class="recent-custom-info">
+          <span class="recent-custom-word">${escapeHTML(w.word)}</span>
+          <span class="recent-custom-meaning">${escapeHTML(cleanMeaningTag(w.meaning))}</span>
+        </div>
+        <button type="button" class="btn-delete-custom" title="この単語を削除">削除</button>
+      `;
+      row.querySelector('.btn-delete-custom').addEventListener('click', async () => {
+        if (!confirm(`追加した単語「${w.word}」を削除しますか？`)) return;
+        await db.deleteWord(w.id);
+        const carryovers = await db.getState('carryover_ids', []);
+        await db.setState('carryover_ids', carryovers.filter(id => id !== w.id));
+
+        const logicalDate = engine.getLogicalDate();
+        const existingDeck = await db.getState(`deck_${logicalDate}`, null);
+        if (existingDeck && Array.isArray(existingDeck.wordIds)) {
+          existingDeck.wordIds = existingDeck.wordIds.filter(id => id !== w.id);
+          await db.setState(`deck_${logicalDate}`, existingDeck);
+          await db.setState('last_day_study_deck', existingDeck);
+        }
+
+        this.queue = this.queue.filter(q => q.id !== w.id);
+        if (this.currentIndex >= this.queue.length && this.queue.length > 0) {
+          this.currentIndex = this.queue.length - 1;
+        }
+        await this.renderRecentCustomWords();
+        await this.updateDashboardStats();
+        this.updateModeUI();
+        this.showCurrentWord(false);
+        this.showAddWordFeedback(`🗑️ 「${w.word}」を削除しました。`);
+      });
+      this.recentCustomList.appendChild(row);
+    });
   }
 }
 

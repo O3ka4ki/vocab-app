@@ -282,7 +282,7 @@ class SpeechService {
   }
 
   prefetchWord(wordId) {
-    if (!wordId) return;
+    if (!wordId || wordId > 1184) return;
     if (this.soundEn) this.loadAudioBuffer('en', wordId);
     if (this.soundJa) this.loadAudioBuffer('ja', wordId);
   }
@@ -292,7 +292,8 @@ class SpeechService {
     this.unlock();
     this.stopCurrentAudio();
 
-    if (wordId) {
+    // 事前生成MP3は id 1〜1184 のみ。ユーザー追加単語(1185以降)は404待ちを省いて即TTS再生
+    if (wordId && wordId <= 1184) {
       const buffer = await this.loadAudioBuffer(langPrefix, wordId);
       if (reqId !== this.playRequestId) return;
 

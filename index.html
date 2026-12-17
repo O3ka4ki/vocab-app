@@ -6,7 +6,7 @@
   <title>VocabSwipe - 100単語スワイプ学習</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#090d16">
-  <link rel="stylesheet" href="css/style.css?v=63">
+  <link rel="stylesheet" href="css/style.css?v=64">
 </head>
 <body>
 
@@ -45,6 +45,7 @@
       <span class="streak-badge" id="header-streak-badge" title="連続学習日数">🔥 <span id="header-streak-text">0日連続</span></span>
       <span class="timer-badge" id="header-timer-badge" style="display: none;" title="30分リセットまでの残り時間">⏳ <span id="header-timer-text">30:00</span></span>
       <span class="mode-badge" id="mode-badge" title="タップしてモード切り替え">日中 ▾</span>
+      <button class="add-word-header-btn" id="btn-add-word" title="知らない単語をすぐ追加">＋</button>
       <button class="pocket-mode-btn" id="btn-pocket-mode" title="ポケットモード（誤操作防止・全画面・省電力）">🔒</button>
     </div>
   </header>
@@ -381,7 +382,41 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=63"></script>
+  <!-- Add Custom Word Modal -->
+  <div class="modal-overlay" id="add-word-modal">
+    <div class="bottom-sheet add-word-sheet">
+      <div class="sheet-header">
+        <h3 class="sheet-title">＋ 知らない単語を追加</h3>
+        <button class="sheet-close-btn" id="add-word-modal-close-btn">✕</button>
+      </div>
+      <form class="add-word-form" id="add-word-form" autocomplete="off">
+        <div class="form-field">
+          <label class="form-label" for="input-new-word">英単語・熟語 <span class="required-badge">必須</span></label>
+          <input type="text" class="form-input" id="input-new-word" placeholder="例: resilient / take into account" required>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="input-new-meaning">意味（日本語） <span class="required-badge">必須</span></label>
+          <input type="text" class="form-input" id="input-new-meaning" placeholder="例: 立ち直りが早い / 〜を考慮に入れる" required>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="input-new-example">例文・メモ（任意）</label>
+          <input type="text" class="form-input" id="input-new-example" placeholder="例: Part 7 設問文に出てきた">
+        </div>
+        <div class="add-word-feedback" id="add-word-feedback" style="display: none;"></div>
+        <button type="submit" class="btn-action" id="btn-submit-new-word">＋ 学習デッキに追加する</button>
+      </form>
+
+      <div class="recent-custom-section" id="recent-custom-section" style="display: none;">
+        <div class="recent-custom-header">
+          <span>最近追加した単語</span>
+          <span class="recent-custom-count" id="recent-custom-count">0 語</span>
+        </div>
+        <div class="recent-custom-list" id="recent-custom-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js?v=64"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let refreshing = false;
@@ -392,7 +427,7 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=63').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=64').then((reg) => {
           reg.update();
         }).catch(() => {});
       });
