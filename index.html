@@ -6,7 +6,7 @@
   <title>VocabSwipe - 100単語スワイプ学習</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#090d16">
-  <link rel="stylesheet" href="css/style.css?v=65">
+  <link rel="stylesheet" href="css/style.css?v=66">
 </head>
 <body>
 
@@ -74,6 +74,15 @@
 
         <div class="card-top">
           <span class="card-num" id="card-num">1 / 100</span>
+          <button class="speed-pause-btn" id="btn-speed-pause" style="display: none;" title="一時停止 / 再開">⏸ 一時停止</button>
+        </div>
+
+        <!-- Speed Mode 2-Phase Countdown Bar -->
+        <div class="speed-bar-wrap" id="speed-bar-wrap" style="display: none;">
+          <div class="speed-bar-track">
+            <div class="speed-bar-fill" id="speed-bar-fill"></div>
+          </div>
+          <span class="speed-phase-label" id="speed-phase-label">1.5秒で自動めくり</span>
         </div>
 
         <div class="card-center">
@@ -137,27 +146,33 @@
           <span class="hero-title">全体の習得進捗</span>
           <span class="hero-percentage" id="dash-percentage">0%</span>
         </div>
-        <!-- 4-Color Stacked Progress Bar -->
+        <!-- 5-Color Stacked Progress Bar -->
         <div class="hero-bar-track stacked-bar">
+          <div class="hero-bar-segment seg-instant" id="dash-seg-instant" title="💎 即答済み" style="width: 0%;"></div>
           <div class="hero-bar-segment seg-mastered" id="dash-seg-mastered" title="👑 暗記済み" style="width: 0%;"></div>
           <div class="hero-bar-segment seg-learned" id="dash-seg-learned" title="学習済み" style="width: 0%;"></div>
           <div class="hero-bar-segment seg-learning" id="dash-seg-learning" title="🔥 学習中" style="width: 0%;"></div>
         </div>
         <!-- Legend / Stats Row -->
         <div class="hero-legend-row">
+          <div class="legend-item"><span class="legend-dot dot-instant"></span> 💎 即答済み: <strong id="dash-legend-instant">0</strong></div>
           <div class="legend-item"><span class="legend-dot dot-mastered"></span> 👑 暗記済み: <strong id="dash-legend-mastered">0</strong></div>
           <div class="legend-item"><span class="legend-dot dot-learned"></span> 学習済み: <strong id="dash-legend-learned">0</strong></div>
           <div class="legend-item"><span class="legend-dot dot-learning"></span> 🔥 学習中: <strong id="dash-legend-learning">0</strong></div>
           <div class="legend-item"><span class="legend-dot dot-unseen"></span> 💤 未着手: <strong id="dash-legend-unseen">0</strong></div>
         </div>
         <div class="hero-stats-row">
-          <span>👑 完全暗記: <strong id="dash-mastered-count" style="color: #10b981;">0</strong> 語</span>
+          <span>💎 即答: <strong id="dash-instant-count" style="color: #c084fc;">0</strong> 語 ／ 👑 暗記: <strong id="dash-mastered-count" style="color: #10b981;">0</strong> 語</span>
           <span>全 <strong id="dash-total-count">0</strong> 語中</span>
         </div>
       </div>
 
-      <!-- 4-Status Breakdown Grid -->
-      <div class="status-grid grid-4col">
+      <!-- 5-Status Breakdown Grid -->
+      <div class="status-grid grid-5col">
+        <div class="status-card card-instant">
+          <span class="status-card-num" id="stat-count-instant">0</span>
+          <span class="status-card-label">💎 即答済み</span>
+        </div>
         <div class="status-card card-mastered">
           <span class="status-card-num" id="stat-count-mastered">0</span>
           <span class="status-card-label">👑 暗記済み</span>
@@ -229,6 +244,23 @@
             7日後テスト（最大50問）
           </button>
         </div>
+      </div>
+
+      <!-- Speed Instant Recall Test Card (50 Questions, 1.5s + 1.0s) -->
+      <div class="test-hero-card speed-card" style="margin-bottom: 14px; border: 1px solid rgba(192, 132, 252, 0.45); background: linear-gradient(135deg, rgba(168, 85, 247, 0.16), rgba(56, 189, 248, 0.1));">
+        <div class="test-card-header">
+          <span class="test-card-icon" style="background: rgba(168, 85, 247, 0.24);">💎</span>
+          <div>
+            <h3 class="test-card-title" style="color: #d8b4fe;">💎 高速即答モード（50問・1.5秒）</h3>
+          </div>
+        </div>
+        <p class="test-card-desc">
+          【👑 暗記済み】の単語を <strong>1.5秒で自動めくり → 1秒以内に右スワイプ</strong> できたら最上位の【💎 即答済み】へ昇格！<br>
+          <strong>※左スワイプで【🔥 学習中】へ戻り、触らず時間切れなら【👑 暗記済み】に留め置きます。</strong>
+        </p>
+        <button class="btn-start-test btn-speed-test" id="btn-start-speed-test">
+          <span>💎</span> 高速即答モード（50問）を開始
+        </button>
       </div>
 
       <!-- 100-Question Confirmation Test Card -->
@@ -312,6 +344,13 @@
             <span class="option-desc">3日後テスト合格から7日以上経過した単語をテスト（合格で暗記済みへ）</span>
           </div>
           <span class="option-badge" style="color: #34d399;">7日後</span>
+        </div>
+        <div class="mode-option-item" data-mode="speed_test">
+          <div class="option-left">
+            <span class="option-title">💎 高速即答モード（50問）</span>
+            <span class="option-desc">1.5秒で自動めくり→1秒以内スワイプで【即答済み】へ昇格</span>
+          </div>
+          <span class="option-badge" style="color: #c084fc;">高速50</span>
         </div>
         <div class="mode-option-item" data-mode="confirm_test">
           <div class="option-left">
@@ -430,7 +469,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=65"></script>
+  <script type="module" src="js/app.js?v=66"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let refreshing = false;
@@ -441,7 +480,7 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=65').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=66').then((reg) => {
           reg.update();
         }).catch(() => {});
       });

@@ -8,7 +8,14 @@ export const AppMode = {
   RETENTION_3D: 'retention_3d',     // 📘 3日後定着テスト (最大50問)
   RETENTION_7D: 'retention_7d',     // 📗 7日後定着テスト (最大50問)
   CONFIRMATION_TEST: 'confirm_test', // 🎯 暗記済み確認テスト (古い順100問→ランダム)
+  SPEED_TEST: 'speed_test',         // 💎 高速即答モード (1.5秒+1.0秒・最大50問)
   SCREENING: 'screening'            // 🔍 全体初回スクリーニング
+};
+
+export const SPEED_CONFIG = {
+  THINK_MS: 1500,   // 自動めくりまでの時間 (1.5秒)
+  JUDGE_MS: 1000,   // めくり後の判定猶予時間 (1.0秒)
+  TEST_LIMIT: 50    // 1セットあたりの問題数
 };
 
 export const RETENTION_CONFIG = {
@@ -75,7 +82,7 @@ export class MethodEngine {
     const wordMap = new Map(allWords.map(w => [w.id, w]));
 
     const isEligibleForDayStudy = (w) => {
-      return w && w.status !== 'weekly_pending' && w.status !== 'learned' && w.status !== 'mastered';
+      return w && w.status !== 'weekly_pending' && w.status !== 'learned' && w.status !== 'mastered' && w.status !== 'instant';
     };
 
     // 既存デッキが DAY_STUDY かつ 今日の日付の場合のみ再利用
@@ -292,11 +299,11 @@ export class MethodEngine {
   }
 
   /**
-   * 🎯 暗記済み確認テストデッキを生成 (👑 暗記済みのみが対象)
+   * 🎯 暗記済み確認テストデッキを生成 (👑 暗記済み + 💎 即答済み が対象)
    * 最も古いもの（最終テスト/暗記日時が古い順）から100問を選び、そこからランダム順で出題
    */
   generateConfirmationTestDeck(allWords, limit = 100) {
-    const pool = allWords.filter(w => w.status === 'mastered');
+    const pool = allWords.filter(w => w.status === 'mastered' || w.status === 'instant');
     if (pool.length === 0) {
       return {
         date: this.getLogicalDate(),
@@ -307,7 +314,7 @@ export class MethodEngine {
     }
 
     // 一番古いものから順にソート（最終テスト日時 → 暗記日時 → 更新日時 → ID）
-    const getOrderTime = (w) => w.lastTestedAt || w.masteredAt || w.updatedAt || 0;
+    const getOrderTime = (w) => w.lastTestedAt || w.instantAt || w.masteredAt || w.updatedAt || 0;
     pool.sort((a, b) => {
       const diff = getOrderTime(a) - getOrderTime(b);
       return diff !== 0 ? diff : a.id - b.id;
@@ -320,6 +327,37 @@ export class MethodEngine {
     return {
       date: this.getLogicalDate(),
       mode: AppMode.CONFIRMATION_TEST,
+      wordIds: selectedIds,
+      results: {}
+    };
+  }
+
+  /**
+   * 💎 高速即答モードデッキを生成 (👑 暗記済み のみ対象・古い順から最大50問→ランダム)
+   */
+  generateSpeedTestDeck(allWords, limit = SPEED_CONFIG.TEST_LIMIT) {
+    const pool = allWords.filter(w => w.status === 'mastered');
+    if (pool.length === 0) {
+      return {
+        date: this.getLogicalDate(),
+        mode: AppMode.SPEED_TEST,
+        wordIds: [],
+        results: {}
+      };
+    }
+
+    const getOrderTime = (w) => w.lastTestedAt || w.masteredAt || w.updatedAt || 0;
+    pool.sort((a, b) => {
+      const diff = getOrderTime(a) - getOrderTime(b);
+      return diff !== 0 ? diff : a.id - b.id;
+    });
+
+    const selectedIds = pool.slice(0, limit).map(w => w.id);
+    this.shuffle(selectedIds);
+
+    return {
+      date: this.getLogicalDate(),
+      mode: AppMode.SPEED_TEST,
       wordIds: selectedIds,
       results: {}
     };
