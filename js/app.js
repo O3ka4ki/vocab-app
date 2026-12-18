@@ -677,7 +677,7 @@ class VocabSwipeApp {
     } else if (isSpeed) {
       if (this.stampPass) this.stampPass.textContent = '💎 即答！ (昇格)';
       if (this.stampFail) this.stampFail.textContent = '✕ 忘れた (学習中へ)';
-      if (this.cardHint) this.cardHint.textContent = '1.5秒自動めくり ｜ 👉 💎即答 ｜ 👈 ✕やり直し ｜ 放置→維持';
+      if (this.cardHint) this.cardHint.textContent = '0.8秒自動めくり ｜ 👉 💎即答 ｜ 👈 ✕やり直し ｜ 放置→維持';
     } else {
       if (this.stampPass) this.stampPass.textContent = '◯ 分かる';
       if (this.stampFail) this.stampFail.textContent = '✕ 分からない';
@@ -777,7 +777,7 @@ class VocabSwipeApp {
     const token = this.speedToken;
     this.speedPhase = 'think';
     if (this.speedPhaseLabel) {
-      this.speedPhaseLabel.textContent = '1.5秒で自動めくり（分かれば即右スワイプ）';
+      this.speedPhaseLabel.textContent = '0.8秒で自動めくり（分かれば即右スワイプ）';
     }
     this.animateSpeedBar(SPEED_CONFIG.THINK_MS, false);
 

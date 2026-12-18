@@ -6,7 +6,7 @@
   <title>VocabSwipe - 100単語スワイプ学習</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#090d16">
-  <link rel="stylesheet" href="css/style.css?v=67">
+  <link rel="stylesheet" href="css/style.css?v=68">
 </head>
 <body>
 
@@ -82,7 +82,7 @@
           <div class="speed-bar-track">
             <div class="speed-bar-fill" id="speed-bar-fill"></div>
           </div>
-          <span class="speed-phase-label" id="speed-phase-label">1.5秒で自動めくり</span>
+          <span class="speed-phase-label" id="speed-phase-label">0.8秒で自動めくり</span>
         </div>
 
         <div class="card-center">
@@ -251,11 +251,11 @@
         <div class="test-card-header">
           <span class="test-card-icon" style="background: rgba(168, 85, 247, 0.24);">💎</span>
           <div>
-            <h3 class="test-card-title" style="color: #d8b4fe;">💎 高速即答モード（50問・1.5秒）</h3>
+            <h3 class="test-card-title" style="color: #d8b4fe;">💎 高速即答モード（50問・0.8秒）</h3>
           </div>
         </div>
         <p class="test-card-desc">
-          【👑 暗記済み】の単語を <strong>英語終了後1.5秒で自動めくり → 日本語終了後1秒以内に右スワイプ</strong> で【💎 即答済み】へ昇格！<br>
+          【👑 暗記済み】の単語を <strong>英語終了後0.8秒で自動めくり → 日本語終了後1秒以内に右スワイプ</strong> で【💎 即答済み】へ昇格！<br>
           <strong>※左スワイプで【🔥 学習中】へ戻り、触らず時間切れなら【👑 暗記済み】に留め置きます。</strong>
         </p>
         <button class="btn-start-test btn-speed-test" id="btn-start-speed-test">
@@ -348,7 +348,7 @@
         <div class="mode-option-item" data-mode="speed_test">
           <div class="option-left">
             <span class="option-title">💎 高速即答モード（50問）</span>
-            <span class="option-desc">1.5秒で自動めくり→1秒以内スワイプで【即答済み】へ昇格</span>
+            <span class="option-desc">英語終了後0.8秒で自動めくり→日本語終了後1秒以内スワイプで【即答済み】へ昇格</span>
           </div>
           <span class="option-badge" style="color: #c084fc;">高速50</span>
         </div>
@@ -469,7 +469,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=67"></script>
+  <script type="module" src="js/app.js?v=68"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let refreshing = false;
@@ -480,7 +480,7 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=67').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=68').then((reg) => {
           reg.update();
         }).catch(() => {});
       });

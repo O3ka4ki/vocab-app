@@ -8,13 +8,13 @@ export const AppMode = {
   RETENTION_3D: 'retention_3d',     // 📘 3日後定着テスト (最大50問)
   RETENTION_7D: 'retention_7d',     // 📗 7日後定着テスト (最大50問)
   CONFIRMATION_TEST: 'confirm_test', // 🎯 暗記済み確認テスト (古い順100問→ランダム)
-  SPEED_TEST: 'speed_test',         // 💎 高速即答モード (1.5秒+1.0秒・最大50問)
+  SPEED_TEST: 'speed_test',         // 💎 高速即答モード (0.8秒+1.0秒・最大50問)
   SCREENING: 'screening'            // 🔍 全体初回スクリーニング
 };
 
 export const SPEED_CONFIG = {
-  THINK_MS: 1500,   // 自動めくりまでの時間 (1.5秒)
-  JUDGE_MS: 1000,   // めくり後の判定猶予時間 (1.0秒)
+  THINK_MS: 800,    // 英語終了後から自動めくりまでの時間 (0.8秒)
+  JUDGE_MS: 1000,   // 日本語終了後からの判定猶予時間 (1.0秒)
   TEST_LIMIT: 50    // 1セットあたりの問題数
 };
 
