@@ -6,7 +6,7 @@
   <title>VocabSwipe - 100単語スワイプ学習</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#090d16">
-  <link rel="stylesheet" href="css/style.css?v=66">
+  <link rel="stylesheet" href="css/style.css?v=67">
 </head>
 <body>
 
@@ -255,7 +255,7 @@
           </div>
         </div>
         <p class="test-card-desc">
-          【👑 暗記済み】の単語を <strong>1.5秒で自動めくり → 1秒以内に右スワイプ</strong> できたら最上位の【💎 即答済み】へ昇格！<br>
+          【👑 暗記済み】の単語を <strong>英語終了後1.5秒で自動めくり → 日本語終了後1秒以内に右スワイプ</strong> で【💎 即答済み】へ昇格！<br>
           <strong>※左スワイプで【🔥 学習中】へ戻り、触らず時間切れなら【👑 暗記済み】に留め置きます。</strong>
         </p>
         <button class="btn-start-test btn-speed-test" id="btn-start-speed-test">
@@ -469,7 +469,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=66"></script>
+  <script type="module" src="js/app.js?v=67"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let refreshing = false;
@@ -480,7 +480,7 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=66').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=67').then((reg) => {
           reg.update();
         }).catch(() => {});
       });

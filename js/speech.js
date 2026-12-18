@@ -215,10 +215,15 @@ class SpeechService {
   stopCurrentAudio() {
     if (this.currentSource) {
       try {
+        this.currentSource.onended = null;
         this.currentSource.stop();
         this.currentSource.disconnect();
       } catch (e) {}
       this.currentSource = null;
+    }
+    if (this.fallbackSafetyTimer) {
+      clearTimeout(this.fallbackSafetyTimer);
+      this.fallbackSafetyTimer = null;
     }
     if (this.synth && this.synth.speaking) {
       try {
@@ -299,10 +304,18 @@ class SpeechService {
     if (this.soundJa) this.loadAudioBuffer('ja', wordId);
   }
 
-  async playBoostedAudio(langPrefix, wordId, fallbackText, fallbackLang) {
+  async playBoostedAudio(langPrefix, wordId, fallbackText, fallbackLang, onComplete = null) {
     const reqId = ++this.playRequestId;
     this.unlock();
     this.stopCurrentAudio();
+
+    const fireComplete = () => {
+      if (onComplete && reqId === this.playRequestId) {
+        const cb = onComplete;
+        onComplete = null;
+        cb();
+      }
+    };
 
     // 事前生成MP3は id 1〜1184 のみ。ユーザー追加単語(1185以降)は404待ちを省いて即TTS再生
     if (wordId && wordId <= 1184) {
@@ -327,6 +340,7 @@ class SpeechService {
             if (this.currentSource === source) {
               this.currentSource = null;
             }
+            fireComplete();
           };
           this.currentSource = source;
           source.start(0);
@@ -338,20 +352,26 @@ class SpeechService {
     }
 
     if (reqId !== this.playRequestId) return;
-    this.speakFallbackTTS(fallbackText, fallbackLang);
+    this.speakFallbackTTS(fallbackText, fallbackLang, reqId, fireComplete);
   }
 
-  speakEnglish(text, force = false, wordId = null) {
-    if (!force && !this.soundEn) return;
-    this.playBoostedAudio('en', wordId, text, 'en-US');
+  speakEnglish(text, force = false, wordId = null, onComplete = null) {
+    if (!force && !this.soundEn) {
+      if (onComplete) onComplete();
+      return;
+    }
+    this.playBoostedAudio('en', wordId, text, 'en-US', onComplete);
   }
 
-  speakJapanese(text, force = false, wordId = null) {
-    if (!force && !this.soundJa) return;
+  speakJapanese(text, force = false, wordId = null, onComplete = null) {
+    if (!force && !this.soundJa) {
+      if (onComplete) onComplete();
+      return;
+    }
     let cleanText = text || '';
     cleanText = cleanText.replace(/[\[［【\(（](?:名|動|形|副|前|接|他|自|間|代|他動詞|自動詞|名詞|動詞|形容詞|副詞|前置詞|接続詞)[\]］】\)）]\s*/g, '');
     cleanText = cleanText.replace(/[／/]/g, '、').replace(/[;；]/g, '、');
-    this.playBoostedAudio('ja', wordId, cleanText, 'ja-JP');
+    this.playBoostedAudio('ja', wordId, cleanText, 'ja-JP', onComplete);
   }
 
   /**
@@ -394,8 +414,11 @@ class SpeechService {
     } catch (e) {}
   }
 
-  speakFallbackTTS(text, lang = 'en-US') {
-    if (!this.synth || !text) return;
+  speakFallbackTTS(text, lang = 'en-US', reqId = this.playRequestId, onComplete = null) {
+    if (!this.synth || !text) {
+      if (onComplete) onComplete();
+      return;
+    }
 
     try {
       if (this.synth.paused) {
@@ -422,13 +445,26 @@ class SpeechService {
       utter.volume = Math.min(1.0, this.masterBoost * this.enBalance);
     }
 
+    const done = () => {
+      if (this.fallbackSafetyTimer) {
+        clearTimeout(this.fallbackSafetyTimer);
+        this.fallbackSafetyTimer = null;
+      }
+      if (this.currentUtterance === utter) this.currentUtterance = null;
+      if (onComplete && reqId === this.playRequestId) {
+        const cb = onComplete;
+        onComplete = null;
+        cb();
+      }
+    };
+
+    // 一部モバイルブラウザで onend が発火しない場合のセーフティタイマー
+    const maxWaitMs = Math.min(6000, Math.max(2200, text.length * 260));
+    this.fallbackSafetyTimer = setTimeout(done, maxWaitMs);
+
     this.currentUtterance = utter;
-    utter.onend = () => {
-      if (this.currentUtterance === utter) this.currentUtterance = null;
-    };
-    utter.onerror = () => {
-      if (this.currentUtterance === utter) this.currentUtterance = null;
-    };
+    utter.onend = done;
+    utter.onerror = done;
 
     if (this.synth.speaking) {
       try {

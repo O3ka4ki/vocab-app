@@ -36,6 +36,7 @@ class VocabSwipeApp {
     this.speedPhaseTimer = null;
     this.isSpeedPaused = false;
     this.speedPhase = 'idle';
+    this.speedToken = 0;
 
     window.app = this;
     this.initElements();
@@ -687,6 +688,7 @@ class VocabSwipeApp {
   }
 
   clearSpeedTimers() {
+    this.speedToken++;
     if (this.speedPhaseTimer) {
       clearTimeout(this.speedPhaseTimer);
       this.speedPhaseTimer = null;
@@ -719,13 +721,20 @@ class VocabSwipeApp {
       this.isSpeedPaused = false;
       this.updateSpeedPauseButtonUI();
       if (this.isRevealed) {
-        this.startSpeedJudgePhase();
+        this.startSpeedJudgeCountdown();
       } else {
-        this.startSpeedCardTimer();
+        this.startSpeedThinkCountdown();
       }
     } else {
       this.pauseSpeedMode(false);
     }
+  }
+
+  setSpeedBarFull(isJudgePhase) {
+    if (!this.speedBarFill) return;
+    this.speedBarFill.classList.toggle('phase-judge', isJudgePhase);
+    this.speedBarFill.style.transition = 'none';
+    this.speedBarFill.style.transform = 'scaleX(1)';
   }
 
   animateSpeedBar(durationMs, isJudgePhase) {
@@ -738,12 +747,34 @@ class VocabSwipeApp {
     this.speedBarFill.style.transform = 'scaleX(0)';
   }
 
-  startSpeedCardTimer() {
+  /**
+   * 💎 高速即答モード: 英語再生 ➔ 読み終わり後に 1.5秒カウントダウン ➔ 自動めくり
+   */
+  startSpeedCardCycle(item) {
     this.clearSpeedTimers();
     if (this.currentMode !== AppMode.SPEED_TEST || this.isSpeedPaused) return;
     if (this.viewStudy && this.viewStudy.style.display === 'none') return;
+    if (!item || this.currentIndex >= this.queue.length) return;
+
+    const token = this.speedToken;
+    this.speedPhase = 'think';
+    this.setSpeedBarFull(false);
+    if (this.speedPhaseLabel) {
+      this.speedPhaseLabel.textContent = '🔊 英語再生中...（分かれば即右スワイプ）';
+    }
+
+    speechService.speakEnglish(item.word, false, item.id, () => {
+      if (token !== this.speedToken || this.currentMode !== AppMode.SPEED_TEST || this.isSpeedPaused) return;
+      this.startSpeedThinkCountdown();
+    });
+  }
+
+  startSpeedThinkCountdown() {
+    this.clearSpeedTimers();
+    if (this.currentMode !== AppMode.SPEED_TEST || this.isSpeedPaused) return;
     if (this.currentIndex >= this.queue.length || this.queue.length === 0) return;
 
+    const token = this.speedToken;
     this.speedPhase = 'think';
     if (this.speedPhaseLabel) {
       this.speedPhaseLabel.textContent = '1.5秒で自動めくり（分かれば即右スワイプ）';
@@ -752,27 +783,45 @@ class VocabSwipeApp {
 
     this.speedPhaseTimer = setTimeout(() => {
       this.speedPhaseTimer = null;
-      if (this.currentMode !== AppMode.SPEED_TEST || this.isSpeedPaused) return;
+      if (token !== this.speedToken || this.currentMode !== AppMode.SPEED_TEST || this.isSpeedPaused) return;
       if (this.currentIndex >= this.queue.length) return;
 
-      // 1.5秒経過で自動めくり
-      if (!this.isRevealed) {
-        this.isRevealed = true;
-        this.meaningContainer.style.display = 'flex';
-        const item = this.queue[this.currentIndex];
-        if (item && item.meaning) {
-          speechService.speakJapanese(item.meaning, false, item.id);
-        }
-      }
-      this.startSpeedJudgePhase();
+      // 1.5秒経過で自動めくり ➔ 日本語再生 ➔ 読み終わり後に 1.0秒判定猶予へ
+      this.revealAndStartSpeedJudge();
     }, SPEED_CONFIG.THINK_MS);
   }
 
-  startSpeedJudgePhase() {
+  revealAndStartSpeedJudge() {
     this.clearSpeedTimers();
     if (this.currentMode !== AppMode.SPEED_TEST || this.isSpeedPaused) return;
     if (this.currentIndex >= this.queue.length || this.queue.length === 0) return;
 
+    const token = this.speedToken;
+    const item = this.queue[this.currentIndex];
+    this.isRevealed = true;
+    this.meaningContainer.style.display = 'flex';
+    this.speedPhase = 'judge';
+    this.setSpeedBarFull(true);
+    if (this.speedPhaseLabel) {
+      this.speedPhaseLabel.textContent = '🔊 日本語再生中...（スワイプで判定）';
+    }
+
+    if (item && item.meaning) {
+      speechService.speakJapanese(item.meaning, false, item.id, () => {
+        if (token !== this.speedToken || this.currentMode !== AppMode.SPEED_TEST || this.isSpeedPaused) return;
+        this.startSpeedJudgeCountdown();
+      });
+    } else {
+      this.startSpeedJudgeCountdown();
+    }
+  }
+
+  startSpeedJudgeCountdown() {
+    this.clearSpeedTimers();
+    if (this.currentMode !== AppMode.SPEED_TEST || this.isSpeedPaused) return;
+    if (this.currentIndex >= this.queue.length || this.queue.length === 0) return;
+
+    const token = this.speedToken;
     this.speedPhase = 'judge';
     if (this.speedPhaseLabel) {
       this.speedPhaseLabel.textContent = '1.0秒以内にスワイプ（放置→暗記済み維持）';
@@ -781,7 +830,7 @@ class VocabSwipeApp {
 
     this.speedPhaseTimer = setTimeout(() => {
       this.speedPhaseTimer = null;
-      if (this.currentMode !== AppMode.SPEED_TEST || this.isSpeedPaused) return;
+      if (token !== this.speedToken || this.currentMode !== AppMode.SPEED_TEST || this.isSpeedPaused) return;
       this.handleSpeedTimeout();
     }, SPEED_CONFIG.JUDGE_MS);
   }
@@ -1045,16 +1094,24 @@ class VocabSwipeApp {
       }
     }
 
-    if (autoSpeak && item && item.word) {
-      speechService.speakEnglish(item.word, false, item.id);
-    }
-
     if (this.currentMode === AppMode.SPEED_TEST) {
-      this.startSpeedCardTimer();
+      if (!this.isSpeedPaused) {
+        this.startSpeedCardCycle(item);
+      } else if (autoSpeak && item && item.word) {
+        speechService.speakEnglish(item.word, false, item.id);
+      }
+    } else if (autoSpeak && item && item.word) {
+      speechService.speakEnglish(item.word, false, item.id);
     }
   }
 
   toggleMeaning() {
+    // 高速即答モードで手動タップめくりした場合は、日本語再生完了後に1.0秒判定猶予へ
+    if (this.currentMode === AppMode.SPEED_TEST && !this.isSpeedPaused && !this.isRevealed) {
+      this.revealAndStartSpeedJudge();
+      return;
+    }
+
     this.isRevealed = !this.isRevealed;
 
     const item = this.queue[this.currentIndex];
@@ -1062,10 +1119,6 @@ class VocabSwipeApp {
       // めくった瞬間（英語面→日本語面）に日本語の意味を発話
       if (item && item.meaning) {
         speechService.speakJapanese(item.meaning, false, item.id);
-      }
-      // 高速即答モードで手動めくりした場合は即座に1秒判定猶予へ移行
-      if (this.currentMode === AppMode.SPEED_TEST && !this.isSpeedPaused && this.speedPhase === 'think') {
-        this.startSpeedJudgePhase();
       }
     } else {
       // 英語の面に戻したときにも英語音声を再生
