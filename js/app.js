@@ -5,8 +5,8 @@ import { speechService } from './speech.js';
 import { parseCSV, cleanMeaningTag } from './importer.js';
 
 const DATA_VERSION = 22;
-const MERGED_PACK_VERSION = 1; // 1: 金の熟語 351語 非破壊追加パック
-const BUILTIN_WORD_MAX_ID = 1535;
+const MERGED_PACK_VERSION = 2; // 1: 金の熟語 351語, 2: TOEIC単語世界一(1〜4) 108語 非破壊追加パック
+const BUILTIN_WORD_MAX_ID = 1643;
 
 function escapeHTML(str) {
   if (!str) return '';
