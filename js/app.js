@@ -5,6 +5,8 @@ import { speechService } from './speech.js';
 import { parseCSV, cleanMeaningTag } from './importer.js';
 
 const DATA_VERSION = 22;
+const MERGED_PACK_VERSION = 1; // 1: 金の熟語 351語 非破壊追加パック
+const BUILTIN_WORD_MAX_ID = 1535;
 
 function escapeHTML(str) {
   if (!str) return '';
@@ -434,6 +436,14 @@ class VocabSwipeApp {
       if (this.allWords.length === 0) {
         await this.loadInitialSampleWords();
         await db.setState('data_version', DATA_VERSION);
+        await db.setState('merged_pack_version', MERGED_PACK_VERSION);
+      } else {
+        // 既存の学習履歴を一切消さずに、追加パック（金の熟語351語）だけを非破壊マージ
+        const savedPackVer = await db.getState('merged_pack_version', 0);
+        if (savedPackVer < MERGED_PACK_VERSION) {
+          await this.mergeNewBuiltinWords();
+          await db.setState('merged_pack_version', MERGED_PACK_VERSION);
+        }
       }
     }
 
@@ -2234,6 +2244,69 @@ class VocabSwipeApp {
   }
 
   /**
+   * 既存の学習記録を1件も消さずに、sample_words.csv の新規追加分（金の熟語等）だけを非破壊マージ
+   */
+  async mergeNewBuiltinWords() {
+    try {
+      const resp = await fetch(`samples/sample_words.csv?v=${MERGED_PACK_VERSION}`);
+      const text = await resp.text();
+      const parsedWords = parseCSV(text);
+
+      const existing = await db.getAllWords();
+      const existingById = new Map(existing.map(w => [w.id, w]));
+      const existingWordSet = new Set(existing.map(w => (w.word || '').trim().toLowerCase()));
+
+      // ユーザーが以前追加したカスタム単語が 1185〜1535 のIDを使っていた場合は 2000以降へ安全退避
+      let nextRelocId = Math.max(2000, existing.reduce((m, w) => Math.max(m, Number(w.id) || 0), 0) + 1);
+      const relocatedCarryoverMap = new Map();
+      for (const w of existing) {
+        if (w.id > 1184 && w.id <= BUILTIN_WORD_MAX_ID && w.isCustom) {
+          const oldId = w.id;
+          const newId = nextRelocId++;
+          await db.deleteWord(oldId);
+          w.id = newId;
+          await db.saveWord(w);
+          existingById.delete(oldId);
+          existingById.set(newId, w);
+          relocatedCarryoverMap.set(oldId, newId);
+        }
+      }
+      if (relocatedCarryoverMap.size > 0) {
+        const carryovers = await db.getState('carryover_ids', []);
+        const updated = carryovers.map(id => relocatedCarryoverMap.get(id) || id);
+        await db.setState('carryover_ids', updated);
+      }
+
+      const toAdd = [];
+      parsedWords.forEach((w, idx) => {
+        const id = idx + 1;
+        const normWord = (w.word || '').trim().toLowerCase();
+        if (!normWord || !w.meaning) return;
+        if (existingById.has(id) || existingWordSet.has(normWord)) return;
+
+        toAdd.push({
+          id,
+          word: w.word,
+          meaning: cleanMeaningTag(w.meaning),
+          phonetic: (w.phonetic && !w.phonetic.includes('TOEIC') && !w.phonetic.includes('単語') && !w.phonetic.includes('熟語')) ? w.phonetic : '',
+          example: w.example || '',
+          category: w.category || '金の熟語',
+          status: 'unseen'
+        });
+        existingWordSet.add(normWord);
+      });
+
+      if (toAdd.length > 0) {
+        await db.saveWordsBulk(toAdd);
+        this.allWords = await db.getAllWords();
+        console.log(`[App] Non-destructively merged ${toAdd.length} new builtin idioms.`);
+      }
+    } catch (e) {
+      console.log('Merge new builtin words skipped:', e);
+    }
+  }
+
+  /**
    * 学習データをJSONファイルとして書き出し（スマホ共有シート優先・PCはダウンロード）
    */
   async exportBackupJSON() {
@@ -2413,8 +2486,8 @@ class VocabSwipeApp {
       return;
     }
 
-    // 新規ID採番（1184の事前生成MP3領域と絶対に衝突しないように 1185 以降を採番）
-    const maxId = this.allWords.reduce((max, w) => Math.max(max, Number(w.id) || 0), 1184);
+    // 新規ID採番（事前生成MP3領域 1〜1535 と絶対に衝突しないように 1536 以降を採番）
+    const maxId = this.allWords.reduce((max, w) => Math.max(max, Number(w.id) || 0), BUILTIN_WORD_MAX_ID);
     const newWord = {
       id: maxId + 1,
       word: wordText,
@@ -2493,7 +2566,7 @@ class VocabSwipeApp {
     if (!this.recentCustomSection || !this.recentCustomList) return;
     this.allWords = await db.getAllWords();
     const customWords = this.allWords
-      .filter(w => w.isCustom || w.id > 1184)
+      .filter(w => w.isCustom || w.id > BUILTIN_WORD_MAX_ID)
       .sort((a, b) => (b.createdAt || b.id) - (a.createdAt || a.id));
 
     if (customWords.length === 0) {
