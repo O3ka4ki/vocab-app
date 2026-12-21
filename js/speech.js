@@ -178,6 +178,9 @@ class SpeechService {
     const now = this.audioCtx.currentTime;
     this.preGainNode.gain.setValueAtTime(totalGain, now);
     this.presenceNode.gain.setValueAtTime(presenceDb, now);
+    if (this.masterGainNode) {
+      this.masterGainNode.gain.setValueAtTime(1.35, now);
+    }
   }
 
   initVoices() {

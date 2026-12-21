@@ -176,6 +176,7 @@ class VocabSwipeApp {
     this.inputEditMeaning = document.getElementById('input-edit-meaning');
     this.inputEditPhonetic = document.getElementById('input-edit-phonetic');
     this.inputEditExample = document.getElementById('input-edit-example');
+    this.inputEditUseTts = document.getElementById('input-edit-use-tts');
     this.btnFail = document.getElementById('btn-fail');
     this.btnPass = document.getElementById('btn-pass');
     this.btnFlip = document.getElementById('btn-flip');
@@ -740,8 +741,8 @@ class VocabSwipeApp {
 
   getAudioId(item, lang = 'en') {
     if (!item) return null;
-    if (lang === 'en' && item.editedEn) return null;
-    if (lang === 'ja' && item.editedJa) return null;
+    if (lang === 'en' && item.useEditedTtsEn) return null;
+    if (lang === 'ja' && item.useEditedTtsJa) return null;
     return item.id || null;
   }
 
@@ -2818,6 +2819,9 @@ class VocabSwipeApp {
     if (this.inputEditMeaning) this.inputEditMeaning.value = item.meaning || '';
     if (this.inputEditPhonetic) this.inputEditPhonetic.value = item.phonetic || '';
     if (this.inputEditExample) this.inputEditExample.value = item.example || '';
+    if (this.inputEditUseTts) {
+      this.inputEditUseTts.checked = Boolean(item.useEditedTtsEn || item.useEditedTtsJa);
+    }
 
     this.editWordModal.classList.add('open');
     if (this.inputEditWord) {
@@ -2834,18 +2838,18 @@ class VocabSwipeApp {
     const newMeaning = (this.inputEditMeaning ? this.inputEditMeaning.value : '').trim();
     const newPhonetic = (this.inputEditPhonetic ? this.inputEditPhonetic.value : '').trim();
     const newExample = (this.inputEditExample ? this.inputEditExample.value : '').trim();
+    const useTts = Boolean(this.inputEditUseTts && this.inputEditUseTts.checked);
 
     if (!newWord || !newMeaning) return;
-
-    const enChanged = newWord !== (item.word || '').trim();
-    const jaChanged = newMeaning !== (item.meaning || '').trim();
 
     item.word = newWord;
     item.meaning = newMeaning;
     item.phonetic = newPhonetic;
     item.example = newExample;
-    if (enChanged) item.editedEn = true;
-    if (jaChanged) item.editedJa = true;
+    item.useEditedTtsEn = useTts;
+    item.useEditedTtsJa = useTts;
+    item.editedEn = false;
+    item.editedJa = false;
     item.updatedAt = Date.now();
 
     await db.saveWord(item);
