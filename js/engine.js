@@ -169,8 +169,11 @@ export class MethodEngine {
       baseWordIds = [...todayDeck.wordIds];
     }
 
-    // 存在する単語IDのみに絞り、指定数（または全問）でシャッフル
-    baseWordIds = baseWordIds.filter(id => wordMap.has(id));
+    // 存在する単語IDかつ未着手以外のみに絞り、指定数（または全問）でシャッフル
+    baseWordIds = baseWordIds.filter(id => {
+      const w = wordMap.get(id);
+      return w && w.status && w.status !== 'unseen' && w.status !== 'new';
+    });
     this.shuffle(baseWordIds);
     const maxCount = limit ? Math.max(1, Number(limit)) : baseWordIds.length;
     baseWordIds = baseWordIds.slice(0, maxCount);

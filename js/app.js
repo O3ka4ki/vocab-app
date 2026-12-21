@@ -538,10 +538,15 @@ class VocabSwipeApp {
                          || await db.getState('last_day_study_deck', null)
                          || await db.getState(`deck_${logicalDate}`, null);
 
+      const isNotUnseen = (id) => {
+        const w = wordMap.get(id);
+        return w && w.status && w.status !== 'unseen' && w.status !== 'new';
+      };
+
       const rawSourceIds = (yesterdayDeck && yesterdayDeck.wordIds && yesterdayDeck.wordIds.length > 0)
         ? yesterdayDeck.wordIds
         : (morningDeck && morningDeck.wordIds ? morningDeck.wordIds : []);
-      this.morningBaseWordIds = [...new Set(rawSourceIds.filter(id => wordMap.has(id)))];
+      this.morningBaseWordIds = [...new Set(rawSourceIds.filter(isNotUnseen))];
 
       if (!morningDeck) {
         const morningLimit = this.morningBaseWordIds.length > 0
@@ -549,6 +554,8 @@ class VocabSwipeApp {
           : null;
         morningDeck = engine.generateMorningDeck(this.allWords, yesterdayDeck, null, morningLimit);
         await db.setState(`morning_deck_${logicalDate}`, morningDeck);
+      } else {
+        morningDeck.wordIds = (morningDeck.wordIds || []).filter(isNotUnseen);
       }
 
       this.deck = morningDeck;

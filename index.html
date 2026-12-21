@@ -6,7 +6,7 @@
   <title>VocabSwipe - 100単語スワイプ学習</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#090d16">
-  <link rel="stylesheet" href="css/style.css?v=72">
+  <link rel="stylesheet" href="css/style.css?v=73">
 </head>
 <body>
 
@@ -88,7 +88,7 @@
           <span class="card-num" id="card-num">1 / 100</span>
           <div class="card-top-actions">
             <button class="speed-pause-btn" id="btn-speed-pause" style="display: none;" title="一時停止 / 再開">⏸ 一時停止</button>
-            <button type="button" class="card-edit-btn" id="btn-edit-card" title="このカードを編集">✎</button>
+            <button type="button" class="card-edit-btn" id="btn-edit-card" title="このカードを編集">•••</button>
           </div>
         </div>
 
@@ -513,7 +513,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=72"></script>
+  <script type="module" src="js/app.js?v=73"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let refreshing = false;
@@ -524,7 +524,7 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=72').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=73').then((reg) => {
           reg.update();
         }).catch(() => {});
       });
