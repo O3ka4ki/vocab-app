@@ -1726,3 +1726,105 @@ body.pocket-mode .zone-bottom-audio {
   color: #94a3b8;
   text-align: right;
 }
+
+/* ================= First-Card Top Question Count Adjuster ================= */
+.zone-top-count-bar {
+  width: 100%;
+  max-width: 420px;
+  flex: 0.85;
+  min-height: 54px;
+  border-radius: 18px;
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid rgba(99, 102, 241, 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+}
+
+.count-adj-btn {
+  flex: 0 0 auto;
+  min-width: 48px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(148, 163, 184, 0.14);
+  color: #e2e8f0;
+  font-size: 0.86rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.1s ease, background 0.15s ease, opacity 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.count-adj-btn:active:not(:disabled) {
+  transform: scale(0.93);
+  background: rgba(99, 102, 241, 0.35);
+  border-color: rgba(129, 140, 248, 0.6);
+}
+
+.count-adj-btn:disabled {
+  opacity: 0.28;
+  cursor: not-allowed;
+}
+
+.count-adj-display {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: rgba(15, 23, 42, 0.55);
+  color: #f8fafc;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.1;
+  padding: 2px 6px;
+  transition: background 0.15s ease, border-color 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.count-adj-display.is-custom {
+  border-color: rgba(56, 189, 248, 0.5);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.count-adj-main {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.count-adj-unit {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.count-adj-sub {
+  font-size: 0.64rem;
+  font-weight: 600;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.count-adj-display.is-custom .count-adj-sub {
+  color: #38bdf8;
+}
+
+body.pocket-mode .zone-top-count-bar {
+  display: none !important;
+}

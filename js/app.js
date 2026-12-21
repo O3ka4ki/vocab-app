@@ -39,6 +39,8 @@ class VocabSwipeApp {
     this.isSpeedPaused = false;
     this.speedPhase = 'idle';
     this.speedToken = 0;
+    this.morningBaseWordIds = [];
+    this.dayStudyFailedPoolIds = null;
 
     window.app = this;
     this.initElements();
@@ -158,6 +160,14 @@ class VocabSwipeApp {
     this.pocketUnlockText = document.getElementById('pocket-unlock-text');
 
     this.btnUndo = document.getElementById('btn-undo');
+    this.deckCountBar = document.getElementById('deck-count-bar');
+    this.btnCountM10 = document.getElementById('btn-count-m10');
+    this.btnCountM5 = document.getElementById('btn-count-m5');
+    this.btnCountReset = document.getElementById('btn-count-reset');
+    this.btnCountP5 = document.getElementById('btn-count-p5');
+    this.btnCountP10 = document.getElementById('btn-count-p10');
+    this.deckCountCurrent = document.getElementById('deck-count-current');
+    this.deckCountMeta = document.getElementById('deck-count-meta');
     this.btnFail = document.getElementById('btn-fail');
     this.btnPass = document.getElementById('btn-pass');
     this.btnFlip = document.getElementById('btn-flip');
@@ -371,6 +381,7 @@ class VocabSwipeApp {
     this.isPocketMode = true;
     this.switchView('study');
     document.body.classList.add('pocket-mode');
+    this.updateUndoButtonState();
     this.ensureBackGuard();
     await this.requestImmersiveFullscreen();
     await this.requestWakeLock();
@@ -379,6 +390,7 @@ class VocabSwipeApp {
   async exitPocketMode() {
     this.isPocketMode = false;
     document.body.classList.remove('pocket-mode');
+    this.updateUndoButtonState();
     this.vibrate(80);
     await this.releaseWakeLock();
     try {
@@ -482,6 +494,7 @@ class VocabSwipeApp {
       }
 
       // 途中保存された間違えた単語リストがあれば優先して再開（合格済み・暗記済み・即答済みは除外）
+      this.dayStudyFailedPoolIds = null;
       const savedFailedIds = await db.getState('day_study_round_failed_ids', null);
       if (savedFailedIds && savedFailedIds.length > 0) {
         const validFailedIds = savedFailedIds.filter(id => {
@@ -489,6 +502,7 @@ class VocabSwipeApp {
           return w && w.status !== 'weekly_pending' && w.status !== 'learned' && w.status !== 'mastered' && w.status !== 'instant';
         });
         if (validFailedIds.length > 0) {
+          this.dayStudyFailedPoolIds = [...validFailedIds];
           this.queue = validFailedIds.map(id => wordMap.get(id)).filter(Boolean);
         } else {
           await db.setState('day_study_round_failed_ids', null);
@@ -510,17 +524,20 @@ class VocabSwipeApp {
     } else if (this.currentMode === AppMode.MORNING_TEST) {
       // 🌅 翌朝の復習テスト: 前日の日中スキマ学習からのみ出題（抜き打ち・水増し無し）
       let morningDeck = await db.getState(`morning_deck_${logicalDate}`, null);
+      const yesterdayDate = engine.getYesterdayLogicalDate();
+      const yesterdayDeck = await db.getState(`deck_${yesterdayDate}`, null)
+                         || await db.getState('last_day_study_deck', null)
+                         || await db.getState(`deck_${logicalDate}`, null);
 
       if (!morningDeck) {
-        const yesterdayDate = engine.getYesterdayLogicalDate();
-        // 昨日のスキマ学習デッキを多重フォールバックで確実に取得
-        const yesterdayDeck = await db.getState(`deck_${yesterdayDate}`, null)
-                           || await db.getState('last_day_study_deck', null)
-                           || await db.getState(`deck_${logicalDate}`, null);
-
         morningDeck = engine.generateMorningDeck(this.allWords, yesterdayDeck, null);
         await db.setState(`morning_deck_${logicalDate}`, morningDeck);
       }
+
+      const sourceIds = (yesterdayDeck && yesterdayDeck.wordIds && yesterdayDeck.wordIds.length > 0)
+        ? yesterdayDeck.wordIds
+        : (morningDeck.wordIds || []);
+      this.morningBaseWordIds = [...new Set(sourceIds.filter(id => wordMap.has(id)))];
 
       this.deck = morningDeck;
       this.queue = (this.deck.wordIds || []).map(id => wordMap.get(id)).filter(Boolean);
@@ -652,10 +669,162 @@ class VocabSwipeApp {
     this.showCurrentWord(true);
   }
 
+  /**
+   * 現在のモードにおける「標準問題数」と「最大出題可能数」を取得
+   */
+  getCurrentModeCountInfo() {
+    const words = this.allWords || [];
+    if (this.currentMode === AppMode.DAY_STUDY) {
+      if (this.dayStudyFailedPoolIds && this.dayStudyFailedPoolIds.length > 0) {
+        const max = this.dayStudyFailedPoolIds.length;
+        return { defaultCount: max, maxAvailable: max };
+      }
+      const eligible = words.filter(w =>
+        w && w.status !== 'weekly_pending' && w.status !== 'learned' && w.status !== 'mastered' && w.status !== 'instant'
+      );
+      const max = eligible.length;
+      return { defaultCount: Math.min(engine.DAILY_LIMIT, max), maxAvailable: max };
+    }
+    if (this.currentMode === AppMode.MORNING_TEST) {
+      const baseLen = (this.morningBaseWordIds && this.morningBaseWordIds.length > 0)
+        ? this.morningBaseWordIds.length
+        : (this.queue ? this.queue.length : 0);
+      return { defaultCount: Math.min(engine.DAILY_LIMIT, baseLen), maxAvailable: baseLen };
+    }
+    if (this.currentMode === AppMode.RETENTION_3D) {
+      const stats = engine.getRetentionStats(words);
+      const max = stats.stage0ReadyCount;
+      return { defaultCount: Math.min(RETENTION_CONFIG.TEST_LIMIT, max), maxAvailable: max };
+    }
+    if (this.currentMode === AppMode.RETENTION_7D) {
+      const stats = engine.getRetentionStats(words);
+      const max = stats.stage1ReadyCount;
+      return { defaultCount: Math.min(RETENTION_CONFIG.TEST_LIMIT, max), maxAvailable: max };
+    }
+    if (this.currentMode === AppMode.SPEED_TEST) {
+      const max = words.filter(w => w.status === 'mastered').length;
+      return { defaultCount: Math.min(SPEED_CONFIG.TEST_LIMIT, max), maxAvailable: max };
+    }
+    if (this.currentMode === AppMode.CONFIRMATION_TEST) {
+      const max = words.filter(w => w.status === 'mastered' || w.status === 'instant').length;
+      return { defaultCount: Math.min(100, max), maxAvailable: max };
+    }
+    if (this.currentMode === AppMode.SCREENING) {
+      const max = words.filter(w => !w.status || w.status === 'unseen' || w.status === 'new').length;
+      return { defaultCount: max, maxAvailable: max };
+    }
+    const qLen = this.queue ? this.queue.length : 0;
+    return { defaultCount: qLen, maxAvailable: qLen };
+  }
+
   updateUndoButtonState() {
+    const qLen = this.queue ? this.queue.length : 0;
+    const info = this.getCurrentModeCountInfo();
+    const canShowCountBar = !this.isPocketMode
+      && qLen > 0
+      && this.currentIndex === 0
+      && this.history.length === 0
+      && info.maxAvailable > 0;
+
+    if (this.deckCountBar && this.btnUndo) {
+      if (canShowCountBar) {
+        this.btnUndo.style.display = 'none';
+        this.deckCountBar.style.display = 'flex';
+        if (this.deckCountCurrent) this.deckCountCurrent.textContent = String(qLen);
+        if (this.deckCountMeta) {
+          this.deckCountMeta.textContent = `標準${info.defaultCount} / 最大${info.maxAvailable}`;
+        }
+        if (this.btnCountReset) {
+          this.btnCountReset.classList.toggle('is-custom', qLen !== info.defaultCount);
+        }
+        if (this.btnCountM10) this.btnCountM10.disabled = qLen <= 1;
+        if (this.btnCountM5) this.btnCountM5.disabled = qLen <= 1;
+        if (this.btnCountP5) this.btnCountP5.disabled = qLen >= info.maxAvailable;
+        if (this.btnCountP10) this.btnCountP10.disabled = qLen >= info.maxAvailable;
+        return;
+      }
+
+      this.deckCountBar.style.display = 'none';
+      this.btnUndo.style.display = 'flex';
+    }
+
     if (this.btnUndo) {
       this.btnUndo.disabled = this.currentIndex <= 0;
     }
+  }
+
+  /**
+   * 1枚目のカード上部から全モード共通で問題数を動的に変更する
+   */
+  async adjustSessionQuestionCount(targetCount) {
+    if (this.currentIndex !== 0 || this.history.length > 0) return;
+    const info = this.getCurrentModeCountInfo();
+    if (info.maxAvailable <= 0) return;
+
+    const clamped = Math.max(1, Math.min(info.maxAvailable, Math.round(targetCount)));
+    if (this.queue && clamped === this.queue.length) return;
+
+    this.clearSpeedTimers();
+    const logicalDate = engine.getLogicalDate();
+    const wordMap = new Map(this.allWords.map(w => [w.id, w]));
+
+    if (this.currentMode === AppMode.DAY_STUDY) {
+      if (this.dayStudyFailedPoolIds && this.dayStudyFailedPoolIds.length > 0) {
+        const slicedIds = this.dayStudyFailedPoolIds.slice(0, clamped);
+        this.queue = slicedIds.map(id => wordMap.get(id)).filter(Boolean);
+      } else {
+        const carryovers = await db.getState('carryover_ids', []);
+        this.deck = engine.generateDailyDeck(this.allWords, carryovers, null, clamped);
+        await db.setState(`deck_${logicalDate}`, this.deck);
+        await db.setState('last_day_study_deck', this.deck);
+        this.queue = (this.deck.wordIds || []).map(id => wordMap.get(id)).filter(Boolean);
+      }
+      await db.setState('day_study_current_index', 0);
+      await db.setState('day_study_round_results', {});
+    } else if (this.currentMode === AppMode.MORNING_TEST) {
+      const baseIds = [...(this.morningBaseWordIds || [])];
+      engine.shuffle(baseIds);
+      const selectedIds = baseIds.slice(0, clamped);
+      this.deck = {
+        date: logicalDate,
+        mode: AppMode.MORNING_TEST,
+        wordIds: selectedIds,
+        reviewWordIds: [],
+        morningResults: {}
+      };
+      await db.setState(`morning_deck_${logicalDate}`, this.deck);
+      await db.setState('morning_test_current_index', 0);
+      this.queue = selectedIds.map(id => wordMap.get(id)).filter(Boolean);
+    } else if (this.currentMode === AppMode.RETENTION_3D) {
+      this.deck = engine.generateRetentionTestDeck(this.allWords, 0, clamped);
+      this.queue = (this.deck.wordIds || []).map(id => wordMap.get(id)).filter(Boolean);
+    } else if (this.currentMode === AppMode.RETENTION_7D) {
+      this.deck = engine.generateRetentionTestDeck(this.allWords, 1, clamped);
+      this.queue = (this.deck.wordIds || []).map(id => wordMap.get(id)).filter(Boolean);
+    } else if (this.currentMode === AppMode.SPEED_TEST) {
+      this.isSpeedPaused = false;
+      this.deck = engine.generateSpeedTestDeck(this.allWords, clamped);
+      this.queue = (this.deck.wordIds || []).map(id => wordMap.get(id)).filter(Boolean);
+    } else if (this.currentMode === AppMode.CONFIRMATION_TEST) {
+      this.deck = engine.generateConfirmationTestDeck(this.allWords, clamped);
+      this.queue = (this.deck.wordIds || []).map(id => wordMap.get(id)).filter(Boolean);
+    } else if (this.currentMode === AppMode.SCREENING) {
+      const pool = this.allWords.filter(w => !w.status || w.status === 'unseen' || w.status === 'new');
+      const sliced = pool.slice(0, clamped);
+      this.deck = {
+        date: logicalDate,
+        mode: AppMode.SCREENING,
+        wordIds: sliced.map(w => w.id),
+        results: {}
+      };
+      this.queue = sliced;
+    }
+
+    this.currentIndex = 0;
+    this.history = [];
+    this.currentRoundResults = {};
+    this.updateModeUI();
+    this.showCurrentWord(true);
   }
 
   updateModeUI() {
@@ -787,7 +956,7 @@ class VocabSwipeApp {
     const token = this.speedToken;
     this.speedPhase = 'think';
     if (this.speedPhaseLabel) {
-      this.speedPhaseLabel.textContent = '0.8秒で自動めくり（分かれば即右スワイプ）';
+      this.speedPhaseLabel.textContent = '0.5秒で自動めくり（分かれば即右スワイプ）';
     }
     this.animateSpeedBar(SPEED_CONFIG.THINK_MS, false);
 
@@ -796,7 +965,7 @@ class VocabSwipeApp {
       if (token !== this.speedToken || this.currentMode !== AppMode.SPEED_TEST || this.isSpeedPaused) return;
       if (this.currentIndex >= this.queue.length) return;
 
-      // 1.5秒経過で自動めくり ➔ 日本語再生 ➔ 読み終わり後に 1.0秒判定猶予へ
+      // 0.5秒経過で自動めくり ➔ 日本語再生 ➔ 読み終わり後に 0.7秒判定猶予へ
       this.revealAndStartSpeedJudge();
     }, SPEED_CONFIG.THINK_MS);
   }
@@ -834,7 +1003,7 @@ class VocabSwipeApp {
     const token = this.speedToken;
     this.speedPhase = 'judge';
     if (this.speedPhaseLabel) {
-      this.speedPhaseLabel.textContent = '1.0秒以内にスワイプ（放置→暗記済み維持）';
+      this.speedPhaseLabel.textContent = '0.7秒以内にスワイプ（放置→暗記済み維持）';
     }
     this.animateSpeedBar(SPEED_CONFIG.JUDGE_MS, true);
 
@@ -1964,6 +2133,36 @@ class VocabSwipeApp {
 
     // カード操作
     if (this.btnUndo) this.btnUndo.addEventListener('click', () => this.handleUndo());
+    if (this.btnCountM10) {
+      this.btnCountM10.addEventListener('click', () => {
+        const cur = this.queue ? this.queue.length : 0;
+        this.adjustSessionQuestionCount(cur - 10);
+      });
+    }
+    if (this.btnCountM5) {
+      this.btnCountM5.addEventListener('click', () => {
+        const cur = this.queue ? this.queue.length : 0;
+        this.adjustSessionQuestionCount(cur - 5);
+      });
+    }
+    if (this.btnCountReset) {
+      this.btnCountReset.addEventListener('click', () => {
+        const info = this.getCurrentModeCountInfo();
+        this.adjustSessionQuestionCount(info.defaultCount);
+      });
+    }
+    if (this.btnCountP5) {
+      this.btnCountP5.addEventListener('click', () => {
+        const cur = this.queue ? this.queue.length : 0;
+        this.adjustSessionQuestionCount(cur + 5);
+      });
+    }
+    if (this.btnCountP10) {
+      this.btnCountP10.addEventListener('click', () => {
+        const cur = this.queue ? this.queue.length : 0;
+        this.adjustSessionQuestionCount(cur + 10);
+      });
+    }
     if (this.btnFail) this.btnFail.addEventListener('click', () => this.swipe.triggerSwipe('left'));
     if (this.btnPass) this.btnPass.addEventListener('click', () => this.swipe.triggerSwipe('right'));
     if (this.btnFlip) this.btnFlip.addEventListener('click', () => this.toggleMeaning());

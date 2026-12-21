@@ -8,13 +8,13 @@ export const AppMode = {
   RETENTION_3D: 'retention_3d',     // 📘 3日後定着テスト (最大50問)
   RETENTION_7D: 'retention_7d',     // 📗 7日後定着テスト (最大50問)
   CONFIRMATION_TEST: 'confirm_test', // 🎯 暗記済み確認テスト (古い順100問→ランダム)
-  SPEED_TEST: 'speed_test',         // 💎 高速即答モード (0.8秒+1.0秒・最大50問)
+  SPEED_TEST: 'speed_test',         // 💎 高速即答モード (0.5秒+0.7秒・最大50問)
   SCREENING: 'screening'            // 🔍 全体初回スクリーニング
 };
 
 export const SPEED_CONFIG = {
-  THINK_MS: 800,    // 英語終了後から自動めくりまでの時間 (0.8秒)
-  JUDGE_MS: 1000,   // 日本語終了後からの判定猶予時間 (1.0秒)
+  THINK_MS: 500,    // 英語終了後から自動めくりまでの時間 (0.5秒)
+  JUDGE_MS: 700,    // 日本語終了後からの判定猶予時間 (0.7秒)
   TEST_LIMIT: 50    // 1セットあたりの問題数
 };
 
@@ -77,9 +77,10 @@ export class MethodEngine {
    * 対象: 持ち越し + 未着手(unseen/new) + 学習中(learning) のみ
    * ※ 学習済み(learned) や 暗記済み(mastered) からの水増し補充は行わない
    */
-  generateDailyDeck(allWords, carryoverIds = [], existingDeck = null) {
+  generateDailyDeck(allWords, carryoverIds = [], existingDeck = null, limit = this.DAILY_LIMIT) {
     const logicalDate = this.getLogicalDate();
     const wordMap = new Map(allWords.map(w => [w.id, w]));
+    const targetLimit = Math.max(1, Number(limit) || this.DAILY_LIMIT);
 
     const isEligibleForDayStudy = (w) => {
       return w && w.status !== 'weekly_pending' && w.status !== 'learned' && w.status !== 'mastered' && w.status !== 'instant';
@@ -90,10 +91,10 @@ export class MethodEngine {
       // 合格済み・暗記済み単語を除外
       let activeIds = (existingDeck.wordIds || []).filter(id => isEligibleForDayStudy(wordMap.get(id)));
 
-      // 持ち越しに追加された単語があれば先頭側に組み込む（最大100語まで）
+      // 持ち越しに追加された単語があれば先頭側に組み込む
       const activeSet = new Set(activeIds);
       for (const cid of carryoverIds) {
-        if (activeIds.length >= this.DAILY_LIMIT) break;
+        if (activeIds.length >= targetLimit) break;
         const w = wordMap.get(cid);
         if (isEligibleForDayStudy(w) && !activeSet.has(cid)) {
           activeIds.push(cid);
@@ -101,25 +102,25 @@ export class MethodEngine {
         }
       }
 
-      // 100語を超えている場合は100語にカット
-      if (activeIds.length > this.DAILY_LIMIT) {
-        activeIds = activeIds.slice(0, this.DAILY_LIMIT);
+      // 上限を超えている場合はカット
+      if (activeIds.length > targetLimit) {
+        activeIds = activeIds.slice(0, targetLimit);
       }
 
-      // 100語未満の場合は「未着手 → 学習中」の範囲内でのみ補充（水増し無し）
-      if (activeIds.length < this.DAILY_LIMIT) {
+      // 上限未満の場合は「未着手 → 学習中」の範囲内でのみ補充（水増し無し）
+      if (activeIds.length < targetLimit) {
         const usedSet = new Set(activeIds);
 
         // ① 未着手(unseen/new)から補充
         const unseen = allWords.filter(w => (!w.status || w.status === 'unseen' || w.status === 'new') && !usedSet.has(w.id));
-        const needed1 = this.DAILY_LIMIT - activeIds.length;
+        const needed1 = targetLimit - activeIds.length;
         const newIds = unseen.slice(0, needed1).map(w => w.id);
         activeIds.push(...newIds);
         newIds.forEach(id => usedSet.add(id));
 
         // ② 未着手が足りなければ、学習中(learning)から補充
-        if (activeIds.length < this.DAILY_LIMIT) {
-          const needed2 = this.DAILY_LIMIT - activeIds.length;
+        if (activeIds.length < targetLimit) {
+          const needed2 = targetLimit - activeIds.length;
           const learningWords = allWords.filter(w => w.status === 'learning' && !usedSet.has(w.id));
           this.shuffle(learningWords);
           const addIds = learningWords.slice(0, needed2).map(w => w.id);
@@ -134,9 +135,9 @@ export class MethodEngine {
     const selectedIds = [];
     const usedSet = new Set();
 
-    // 1. 持ち越し単語（未習得のもののみ、最大100語まで）
+    // 1. 持ち越し単語（未習得のもののみ）
     for (const cid of carryoverIds) {
-      if (selectedIds.length >= this.DAILY_LIMIT) break;
+      if (selectedIds.length >= targetLimit) break;
       const w = wordMap.get(cid);
       if (isEligibleForDayStudy(w) && !usedSet.has(cid)) {
         selectedIds.push(cid);
@@ -145,8 +146,8 @@ export class MethodEngine {
     }
 
     // 2. 新規・未着手単語（unseen/new）から補充
-    if (selectedIds.length < this.DAILY_LIMIT) {
-      const needed1 = this.DAILY_LIMIT - selectedIds.length;
+    if (selectedIds.length < targetLimit) {
+      const needed1 = targetLimit - selectedIds.length;
       const unseen = allWords.filter(w => (!w.status || w.status === 'unseen' || w.status === 'new') && !usedSet.has(w.id));
       const newIds = unseen.slice(0, needed1).map(w => w.id);
       selectedIds.push(...newIds);
@@ -154,8 +155,8 @@ export class MethodEngine {
     }
 
     // 3. 未着手単語が足りない場合は、学習中（learning）から補充（水増し無し）
-    if (selectedIds.length < this.DAILY_LIMIT) {
-      const needed2 = this.DAILY_LIMIT - selectedIds.length;
+    if (selectedIds.length < targetLimit) {
+      const needed2 = targetLimit - selectedIds.length;
       const learningWords = allWords.filter(w => w.status === 'learning' && !usedSet.has(w.id));
       this.shuffle(learningWords);
       const addIds = learningWords.slice(0, needed2).map(w => w.id);
@@ -168,7 +169,7 @@ export class MethodEngine {
     return {
       date: logicalDate,
       mode: AppMode.DAY_STUDY,
-      wordIds: selectedIds.slice(0, this.DAILY_LIMIT),
+      wordIds: selectedIds.slice(0, targetLimit),
       results: {}
     };
   }
@@ -177,7 +178,7 @@ export class MethodEngine {
    * 🌅 翌朝の復習テストデッキの生成
    * 内訳: 前日の日中スキマ学習で勉強した単語のみ（水増し・抜き打ち無し）
    */
-  generateMorningDeck(allWords, yesterdayDeck = null, todayDeck = null) {
+  generateMorningDeck(allWords, yesterdayDeck = null, todayDeck = null, limit = null) {
     const logicalDate = this.getLogicalDate();
     const wordMap = new Map(allWords.map(w => [w.id, w]));
     let baseWordIds = [];
@@ -188,9 +189,11 @@ export class MethodEngine {
       baseWordIds = [...todayDeck.wordIds];
     }
 
-    // 存在する単語IDのみに絞り、最大100問に制限
-    baseWordIds = baseWordIds.filter(id => wordMap.has(id)).slice(0, this.DAILY_LIMIT);
+    // 存在する単語IDのみに絞り、指定数（または全問）でシャッフル
+    baseWordIds = baseWordIds.filter(id => wordMap.has(id));
     this.shuffle(baseWordIds);
+    const maxCount = limit ? Math.max(1, Number(limit)) : baseWordIds.length;
+    baseWordIds = baseWordIds.slice(0, maxCount);
 
     return {
       date: logicalDate,

@@ -6,7 +6,7 @@
   <title>VocabSwipe - 100単語スワイプ学習</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#090d16">
-  <link rel="stylesheet" href="css/style.css?v=70">
+  <link rel="stylesheet" href="css/style.css?v=71">
 </head>
 <body>
 
@@ -68,6 +68,18 @@
         <span class="zone-btn-text">前の単語に戻る</span>
       </button>
 
+      <!-- 1枚目のみ表示: 問題数調整バー (戻るボタンの位置を兼用) -->
+      <div class="zone-top-count-bar" id="deck-count-bar" style="display: none;" aria-label="問題数の調整">
+        <button type="button" class="count-adj-btn" id="btn-count-m10" title="10問減らす">-10</button>
+        <button type="button" class="count-adj-btn" id="btn-count-m5" title="5問減らす">-5</button>
+        <button type="button" class="count-adj-display" id="btn-count-reset" title="タップで標準の問題数に戻す">
+          <span class="count-adj-main"><strong id="deck-count-current">100</strong><span class="count-adj-unit">問</span></span>
+          <span class="count-adj-sub" id="deck-count-meta">標準100 / 最大100</span>
+        </button>
+        <button type="button" class="count-adj-btn" id="btn-count-p5" title="5問増やす">+5</button>
+        <button type="button" class="count-adj-btn" id="btn-count-p10" title="10問増やす">+10</button>
+      </div>
+
       <div class="swipe-card" id="swipe-card">
         <div class="stamp stamp-pass">◯ 分かる</div>
         <div class="stamp stamp-fail">✕ 分からない</div>
@@ -82,7 +94,7 @@
           <div class="speed-bar-track">
             <div class="speed-bar-fill" id="speed-bar-fill"></div>
           </div>
-          <span class="speed-phase-label" id="speed-phase-label">0.8秒で自動めくり</span>
+          <span class="speed-phase-label" id="speed-phase-label">0.5秒で自動めくり</span>
         </div>
 
         <div class="card-center">
@@ -246,16 +258,16 @@
         </div>
       </div>
 
-      <!-- Speed Instant Recall Test Card (50 Questions, 1.5s + 1.0s) -->
+      <!-- Speed Instant Recall Test Card (50 Questions, 0.5s + 0.7s) -->
       <div class="test-hero-card speed-card" style="margin-bottom: 14px; border: 1px solid rgba(192, 132, 252, 0.45); background: linear-gradient(135deg, rgba(168, 85, 247, 0.16), rgba(56, 189, 248, 0.1));">
         <div class="test-card-header">
           <span class="test-card-icon" style="background: rgba(168, 85, 247, 0.24);">💎</span>
           <div>
-            <h3 class="test-card-title" style="color: #d8b4fe;">💎 高速即答モード（50問・0.8秒）</h3>
+            <h3 class="test-card-title" style="color: #d8b4fe;">💎 高速即答モード（50問・0.5秒）</h3>
           </div>
         </div>
         <p class="test-card-desc">
-          【👑 暗記済み】の単語を <strong>英語終了後0.8秒で自動めくり → 日本語終了後1秒以内に右スワイプ</strong> で【💎 即答済み】へ昇格！<br>
+          【👑 暗記済み】の単語を <strong>英語終了後0.5秒で自動めくり → 日本語終了後0.7秒以内に右スワイプ</strong> で【💎 即答済み】へ昇格！<br>
           <strong>※左スワイプで【🔥 学習中】へ戻り、触らず時間切れなら【👑 暗記済み】に留め置きます。</strong>
         </p>
         <button class="btn-start-test btn-speed-test" id="btn-start-speed-test">
@@ -348,7 +360,7 @@
         <div class="mode-option-item" data-mode="speed_test">
           <div class="option-left">
             <span class="option-title">💎 高速即答モード（50問）</span>
-            <span class="option-desc">英語終了後0.8秒で自動めくり→日本語終了後1秒以内スワイプで【即答済み】へ昇格</span>
+            <span class="option-desc">英語終了後0.5秒で自動めくり→日本語終了後0.7秒以内スワイプで【即答済み】へ昇格</span>
           </div>
           <span class="option-badge" style="color: #c084fc;">高速50</span>
         </div>
@@ -469,7 +481,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=70"></script>
+  <script type="module" src="js/app.js?v=71"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let refreshing = false;
@@ -480,7 +492,7 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=70').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=71').then((reg) => {
           reg.update();
         }).catch(() => {});
       });
