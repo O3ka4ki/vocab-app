@@ -1759,6 +1759,9 @@ body.pocket-mode .zone-bottom-audio {
   justify-content: center;
   transition: transform 0.1s ease, background 0.15s ease, opacity 0.15s ease;
   -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .count-adj-btn:active:not(:disabled) {
@@ -1826,5 +1829,40 @@ body.pocket-mode .zone-bottom-audio {
 }
 
 body.pocket-mode .zone-top-count-bar {
+  display: none !important;
+}
+
+/* ================= Card Top-Right Edit Button ================= */
+.card-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.card-edit-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  background: rgba(148, 163, 184, 0.12);
+  color: #cbd5e1;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease, background 0.15s ease, color 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.card-edit-btn:active {
+  transform: scale(0.92);
+  background: rgba(99, 102, 241, 0.3);
+  border-color: rgba(129, 140, 248, 0.55);
+  color: #ffffff;
+}
+
+body.pocket-mode .card-edit-btn {
   display: none !important;
 }

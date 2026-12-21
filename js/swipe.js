@@ -34,8 +34,8 @@ export class SwipeController {
       // 画面左端(28px以内)からのスワイプはデバイスの「戻る」ジェスチャーに譲る
       if (e.clientX <= 28) return;
 
-      // 音声再生ボタン・一時停止ボタンクリック時はカードスワイプを無効化
-      if (e.target.closest('.btn-audio') || e.target.closest('.speed-pause-btn')) return;
+      // 音声再生ボタン・一時停止ボタン・カード編集ボタンクリック時はカードスワイプを無効化
+      if (e.target.closest('.btn-audio') || e.target.closest('.speed-pause-btn') || e.target.closest('.card-edit-btn')) return;
 
       this.activePointerId = e.pointerId;
       this.card.setPointerCapture(e.pointerId);

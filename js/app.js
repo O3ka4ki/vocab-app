@@ -168,6 +168,14 @@ class VocabSwipeApp {
     this.btnCountP10 = document.getElementById('btn-count-p10');
     this.deckCountCurrent = document.getElementById('deck-count-current');
     this.deckCountMeta = document.getElementById('deck-count-meta');
+    this.btnEditCard = document.getElementById('btn-edit-card');
+    this.editWordModal = document.getElementById('edit-word-modal');
+    this.editWordModalCloseBtn = document.getElementById('edit-word-modal-close-btn');
+    this.editWordForm = document.getElementById('edit-word-form');
+    this.inputEditWord = document.getElementById('input-edit-word');
+    this.inputEditMeaning = document.getElementById('input-edit-meaning');
+    this.inputEditPhonetic = document.getElementById('input-edit-phonetic');
+    this.inputEditExample = document.getElementById('input-edit-example');
     this.btnFail = document.getElementById('btn-fail');
     this.btnPass = document.getElementById('btn-pass');
     this.btnFlip = document.getElementById('btn-flip');
@@ -475,11 +483,13 @@ class VocabSwipeApp {
     this.history = [];
 
     if (this.currentMode === AppMode.DAY_STUDY) {
-      // ☀️ 日中スキマ学習 (最大100語・水増し無し)
+      // ☀️ 日中スキマ学習 (学習中のみ・未着手は含まない・前回設定数を記憶)
       const existingDeck = await db.getState(`deck_${logicalDate}`, null);
       const carryovers = await db.getState('carryover_ids', []);
+      const learningMax = this.allWords.filter(w => w && w.status === 'learning').length;
+      const dayLimit = this.getPreferredLimitForMode(AppMode.DAY_STUDY, engine.DAILY_LIMIT, Math.max(1, learningMax));
 
-      this.deck = engine.generateDailyDeck(this.allWords, carryovers, existingDeck);
+      this.deck = engine.generateDailyDeck(this.allWords, carryovers, existingDeck, dayLimit);
       await db.setState(`deck_${logicalDate}`, this.deck);
       await db.setState('last_day_study_deck', this.deck); // 直近学習デッキとして確実に保存！
       await db.setState('last_logical_date', logicalDate);
@@ -493,25 +503,24 @@ class VocabSwipeApp {
         await db.setState('day_study_round_results', {});
       }
 
-      // 途中保存された間違えた単語リストがあれば優先して再開（合格済み・暗記済み・即答済みは除外）
+      // 途中保存された間違えた単語リストがあれば優先して再開（学習中のみ）
       this.dayStudyFailedPoolIds = null;
       const savedFailedIds = await db.getState('day_study_round_failed_ids', null);
       if (savedFailedIds && savedFailedIds.length > 0) {
         const validFailedIds = savedFailedIds.filter(id => {
           const w = wordMap.get(id);
-          return w && w.status !== 'weekly_pending' && w.status !== 'learned' && w.status !== 'mastered' && w.status !== 'instant';
+          return w && w.status === 'learning';
         });
         if (validFailedIds.length > 0) {
           this.dayStudyFailedPoolIds = [...validFailedIds];
           this.queue = validFailedIds.map(id => wordMap.get(id)).filter(Boolean);
         } else {
           await db.setState('day_study_round_failed_ids', null);
-          const validIds = (this.deck.wordIds || []).slice(0, 100);
+          const validIds = (this.deck.wordIds || []).slice(0, dayLimit);
           this.queue = validIds.map(id => wordMap.get(id)).filter(Boolean);
         }
       } else {
-        // 日中スキマ学習は最大100語（水増し無し）
-        const validIds = (this.deck.wordIds || []).slice(0, 100);
+        const validIds = (this.deck.wordIds || []).slice(0, dayLimit);
         this.queue = validIds.map(id => wordMap.get(id)).filter(Boolean);
       }
 
@@ -529,15 +538,18 @@ class VocabSwipeApp {
                          || await db.getState('last_day_study_deck', null)
                          || await db.getState(`deck_${logicalDate}`, null);
 
+      const rawSourceIds = (yesterdayDeck && yesterdayDeck.wordIds && yesterdayDeck.wordIds.length > 0)
+        ? yesterdayDeck.wordIds
+        : (morningDeck && morningDeck.wordIds ? morningDeck.wordIds : []);
+      this.morningBaseWordIds = [...new Set(rawSourceIds.filter(id => wordMap.has(id)))];
+
       if (!morningDeck) {
-        morningDeck = engine.generateMorningDeck(this.allWords, yesterdayDeck, null);
+        const morningLimit = this.morningBaseWordIds.length > 0
+          ? this.getPreferredLimitForMode(AppMode.MORNING_TEST, this.morningBaseWordIds.length, this.morningBaseWordIds.length)
+          : null;
+        morningDeck = engine.generateMorningDeck(this.allWords, yesterdayDeck, null, morningLimit);
         await db.setState(`morning_deck_${logicalDate}`, morningDeck);
       }
-
-      const sourceIds = (yesterdayDeck && yesterdayDeck.wordIds && yesterdayDeck.wordIds.length > 0)
-        ? yesterdayDeck.wordIds
-        : (morningDeck.wordIds || []);
-      this.morningBaseWordIds = [...new Set(sourceIds.filter(id => wordMap.has(id)))];
 
       this.deck = morningDeck;
       this.queue = (this.deck.wordIds || []).map(id => wordMap.get(id)).filter(Boolean);
@@ -548,16 +560,23 @@ class VocabSwipeApp {
       }
     } else if (this.currentMode === AppMode.RETENTION_3D || this.currentMode === AppMode.RETENTION_7D) {
       const stage = this.currentMode === AppMode.RETENTION_3D ? 0 : 1;
-      this.deck = engine.generateRetentionTestDeck(this.allWords, stage, RETENTION_CONFIG.TEST_LIMIT);
+      const stats = engine.getRetentionStats(this.allWords);
+      const maxReady = stage === 0 ? stats.stage0ReadyCount : stats.stage1ReadyCount;
+      const limit = this.getPreferredLimitForMode(this.currentMode, RETENTION_CONFIG.TEST_LIMIT, Math.max(1, maxReady));
+      this.deck = engine.generateRetentionTestDeck(this.allWords, stage, limit);
       this.queue = (this.deck.wordIds || []).map(id => wordMap.get(id)).filter(Boolean);
       this.currentIndex = 0;
     } else if (this.currentMode === AppMode.SPEED_TEST) {
-      this.deck = engine.generateSpeedTestDeck(this.allWords, SPEED_CONFIG.TEST_LIMIT);
+      const maxMastered = this.allWords.filter(w => w.status === 'mastered').length;
+      const limit = this.getPreferredLimitForMode(AppMode.SPEED_TEST, SPEED_CONFIG.TEST_LIMIT, Math.max(1, maxMastered));
+      this.deck = engine.generateSpeedTestDeck(this.allWords, limit);
       this.queue = (this.deck.wordIds || []).map(id => wordMap.get(id)).filter(Boolean);
       this.currentIndex = 0;
       this.isSpeedPaused = false;
     } else {
-      this.deck = engine.generateConfirmationTestDeck(this.allWords, 100);
+      const maxConfirm = this.allWords.filter(w => w.status === 'mastered' || w.status === 'instant').length;
+      const limit = this.getPreferredLimitForMode(AppMode.CONFIRMATION_TEST, 100, Math.max(1, maxConfirm));
+      this.deck = engine.generateConfirmationTestDeck(this.allWords, limit);
       this.queue = (this.deck.wordIds || []).map(id => wordMap.get(id)).filter(Boolean);
       this.currentIndex = 0;
     }
@@ -586,7 +605,8 @@ class VocabSwipeApp {
     }
 
     this.currentMode = is3d ? AppMode.RETENTION_3D : AppMode.RETENTION_7D;
-    this.deck = engine.generateRetentionTestDeck(this.allWords, stage, RETENTION_CONFIG.TEST_LIMIT);
+    const limit = this.getPreferredLimitForMode(this.currentMode, RETENTION_CONFIG.TEST_LIMIT, readyCount);
+    this.deck = engine.generateRetentionTestDeck(this.allWords, stage, limit);
     this.history = [];
     this.currentRoundResults = {};
 
@@ -609,7 +629,8 @@ class VocabSwipeApp {
     this.clearSpeedTimers();
     this.isSpeedPaused = false;
     this.currentMode = AppMode.SPEED_TEST;
-    this.deck = engine.generateSpeedTestDeck(this.allWords, SPEED_CONFIG.TEST_LIMIT);
+    const limit = this.getPreferredLimitForMode(AppMode.SPEED_TEST, SPEED_CONFIG.TEST_LIMIT, pool.length);
+    this.deck = engine.generateSpeedTestDeck(this.allWords, limit);
     this.history = [];
     this.currentRoundResults = {};
 
@@ -630,7 +651,7 @@ class VocabSwipeApp {
       return;
     }
     this.clearSpeedTimers();
-    const testCount = Math.min(pool.length, 100);
+    const testCount = this.getPreferredLimitForMode(AppMode.CONFIRMATION_TEST, 100, pool.length);
     this.currentMode = AppMode.CONFIRMATION_TEST;
     this.deck = engine.generateConfirmationTestDeck(this.allWords, testCount);
     this.history = [];
@@ -653,20 +674,68 @@ class VocabSwipeApp {
     }
 
     this.currentMode = AppMode.SCREENING;
+    const limit = this.getPreferredLimitForMode(AppMode.SCREENING, pool.length, pool.length);
+    const sliced = pool.slice(0, limit);
     this.deck = {
       date: engine.getLogicalDate(),
       mode: AppMode.SCREENING,
-      wordIds: pool.map(w => w.id),
+      wordIds: sliced.map(w => w.id),
       results: {}
     };
     this.history = [];
-    this.queue = pool;
+    this.queue = sliced;
     this.currentIndex = 0;
     this.currentRoundResults = {};
 
     this.switchView('study');
     this.updateModeUI();
     this.showCurrentWord(true);
+  }
+
+  /**
+   * モード別の前回問題数を localStorage に保存・取得
+   */
+  getSavedModeCount(mode) {
+    if (!mode) return null;
+    try {
+      const raw = localStorage.getItem('vocab_mode_count_prefs');
+      if (!raw) return null;
+      const prefs = JSON.parse(raw);
+      const val = Number(prefs && prefs[mode]);
+      return Number.isFinite(val) && val >= 1 ? Math.round(val) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  setSavedModeCount(mode, count) {
+    if (!mode) return;
+    try {
+      const raw = localStorage.getItem('vocab_mode_count_prefs');
+      const prefs = raw ? JSON.parse(raw) : {};
+      if (count === null || count === undefined) {
+        delete prefs[mode];
+      } else {
+        prefs[mode] = Math.max(1, Math.round(Number(count)));
+      }
+      localStorage.setItem('vocab_mode_count_prefs', JSON.stringify(prefs));
+    } catch (e) {}
+  }
+
+  getPreferredLimitForMode(mode, defaultLimit, maxAvailable) {
+    const safeMax = Math.max(1, Number(maxAvailable) || 1);
+    const saved = this.getSavedModeCount(mode);
+    if (saved !== null) {
+      return Math.max(1, Math.min(safeMax, saved));
+    }
+    return Math.max(1, Math.min(safeMax, Number(defaultLimit) || safeMax));
+  }
+
+  getAudioId(item, lang = 'en') {
+    if (!item) return null;
+    if (lang === 'en' && item.editedEn) return null;
+    if (lang === 'ja' && item.editedJa) return null;
+    return item.id || null;
   }
 
   /**
@@ -679,9 +748,7 @@ class VocabSwipeApp {
         const max = this.dayStudyFailedPoolIds.length;
         return { defaultCount: max, maxAvailable: max };
       }
-      const eligible = words.filter(w =>
-        w && w.status !== 'weekly_pending' && w.status !== 'learned' && w.status !== 'mastered' && w.status !== 'instant'
-      );
+      const eligible = words.filter(w => w && w.status === 'learning');
       const max = eligible.length;
       return { defaultCount: Math.min(engine.DAILY_LIMIT, max), maxAvailable: max };
     }
@@ -754,15 +821,41 @@ class VocabSwipeApp {
   }
 
   /**
+   * 長押し中の問題数プレビュー表示を即座に更新（音声連打を防止）
+   */
+  renderCountAdjustPreview(previewCount) {
+    const info = this.getCurrentModeCountInfo();
+    const clamped = Math.max(1, Math.min(info.maxAvailable, Math.round(previewCount)));
+    if (this.deckCountCurrent) this.deckCountCurrent.textContent = String(clamped);
+    if (this.cardNum) this.cardNum.textContent = `1 / ${clamped}`;
+    if (this.btnCountReset) {
+      this.btnCountReset.classList.toggle('is-custom', clamped !== info.defaultCount);
+    }
+    if (this.btnCountM10) this.btnCountM10.disabled = clamped <= 1;
+    if (this.btnCountM5) this.btnCountM5.disabled = clamped <= 1;
+    if (this.btnCountP5) this.btnCountP5.disabled = clamped >= info.maxAvailable;
+    if (this.btnCountP10) this.btnCountP10.disabled = clamped >= info.maxAvailable;
+    return clamped;
+  }
+
+  /**
    * 1枚目のカード上部から全モード共通で問題数を動的に変更する
    */
-  async adjustSessionQuestionCount(targetCount) {
+  async adjustSessionQuestionCount(targetCount, isResetToDefault = false) {
     if (this.currentIndex !== 0 || this.history.length > 0) return;
     const info = this.getCurrentModeCountInfo();
     if (info.maxAvailable <= 0) return;
 
     const clamped = Math.max(1, Math.min(info.maxAvailable, Math.round(targetCount)));
-    if (this.queue && clamped === this.queue.length) return;
+    if (isResetToDefault) {
+      this.setSavedModeCount(this.currentMode, null);
+    } else {
+      this.setSavedModeCount(this.currentMode, clamped);
+    }
+    if (this.queue && clamped === this.queue.length) {
+      this.updateUndoButtonState();
+      return;
+    }
 
     this.clearSpeedTimers();
     const logicalDate = engine.getLogicalDate();
@@ -942,7 +1035,7 @@ class VocabSwipeApp {
       this.speedPhaseLabel.textContent = '🔊 英語再生中...（分かれば即右スワイプ）';
     }
 
-    speechService.speakEnglish(item.word, false, item.id, () => {
+    speechService.speakEnglish(item.word, false, this.getAudioId(item, 'en'), () => {
       if (token !== this.speedToken || this.currentMode !== AppMode.SPEED_TEST || this.isSpeedPaused) return;
       this.startSpeedThinkCountdown();
     });
@@ -986,7 +1079,7 @@ class VocabSwipeApp {
     }
 
     if (item && item.meaning) {
-      speechService.speakJapanese(item.meaning, false, item.id, () => {
+      speechService.speakJapanese(item.meaning, false, this.getAudioId(item, 'ja'), () => {
         if (token !== this.speedToken || this.currentMode !== AppMode.SPEED_TEST || this.isSpeedPaused) return;
         this.startSpeedJudgeCountdown();
       });
@@ -1171,6 +1264,7 @@ class VocabSwipeApp {
   showCurrentWord(autoSpeak = false) {
     this.updateUndoButtonState();
     if (this.queue.length === 0) {
+      if (this.btnEditCard) this.btnEditCard.style.display = 'none';
       if (this.allWords && this.allWords.length > 0) {
         this.cardNum.textContent = '完了';
         this.phoneticText.textContent = '';
@@ -1183,7 +1277,7 @@ class VocabSwipeApp {
 
         if (this.currentMode === AppMode.DAY_STUDY) {
           this.wordText.textContent = '日中学習の対象なし 🎉';
-          this.meaningText.textContent = '未着手・学習中の単語は0語です！「📊 全体進捗」から3日後・7日後定着テストや暗記済み確認テストに進みましょう。';
+          this.meaningText.textContent = '学習中の単語は0語です！未着手単語は「🔍 初回スクリーニング」で仕分けるか、「📊 全体進捗」から定着・確認テストに進みましょう。';
         } else if (this.currentMode === AppMode.MORNING_TEST) {
           this.wordText.textContent = '前日の学習単語なし';
           this.meaningText.textContent = '前日の日中スキマ学習で勉強した単語がありません。「📊 全体進捗」から定着テスト・確認テストを進めましょう。';
@@ -1216,6 +1310,7 @@ class VocabSwipeApp {
     }
 
     const item = this.queue[this.currentIndex];
+    if (this.btnEditCard) this.btnEditCard.style.display = 'inline-flex';
     this.isRevealed = false;
 
     const progress = (this.currentIndex / this.queue.length) * 100;
@@ -1277,15 +1372,15 @@ class VocabSwipeApp {
       if (!this.isSpeedPaused) {
         this.startSpeedCardCycle(item);
       } else if (autoSpeak && item && item.word) {
-        speechService.speakEnglish(item.word, false, item.id);
+        speechService.speakEnglish(item.word, false, this.getAudioId(item, 'en'));
       }
     } else if (autoSpeak && item && item.word) {
-      speechService.speakEnglish(item.word, false, item.id);
+      speechService.speakEnglish(item.word, false, this.getAudioId(item, 'en'));
     }
   }
 
   toggleMeaning() {
-    // 高速即答モードで手動タップめくりした場合は、日本語再生完了後に1.0秒判定猶予へ
+    // 高速即答モードで手動タップめくりした場合は、日本語再生完了後に0.7秒判定猶予へ
     if (this.currentMode === AppMode.SPEED_TEST && !this.isSpeedPaused && !this.isRevealed) {
       this.revealAndStartSpeedJudge();
       return;
@@ -1297,12 +1392,12 @@ class VocabSwipeApp {
     if (this.isRevealed) {
       // めくった瞬間（英語面→日本語面）に日本語の意味を発話
       if (item && item.meaning) {
-        speechService.speakJapanese(item.meaning, false, item.id);
+        speechService.speakJapanese(item.meaning, false, this.getAudioId(item, 'ja'));
       }
     } else {
       // 英語の面に戻したときにも英語音声を再生
       if (item && item.word) {
-        speechService.speakEnglish(item.word, false, item.id);
+        speechService.speakEnglish(item.word, false, this.getAudioId(item, 'en'));
       }
     }
 
@@ -2133,36 +2228,100 @@ class VocabSwipeApp {
 
     // カード操作
     if (this.btnUndo) this.btnUndo.addEventListener('click', () => this.handleUndo());
-    if (this.btnCountM10) {
-      this.btnCountM10.addEventListener('click', () => {
-        const cur = this.queue ? this.queue.length : 0;
-        this.adjustSessionQuestionCount(cur - 10);
+
+    // 問題数調整ボタン（単押し＆長押し連続調整対応）
+    const bindCountHoldButton = (btn, delta) => {
+      if (!btn) return;
+      let holdDelay = null;
+      let holdInterval = null;
+      let draftVal = null;
+      let initialVal = null;
+
+      const clearTimers = () => {
+        if (holdDelay) { clearTimeout(holdDelay); holdDelay = null; }
+        if (holdInterval) { clearInterval(holdInterval); holdInterval = null; }
+      };
+
+      const step = () => {
+        if (draftVal === null) return;
+        const next = this.renderCountAdjustPreview(draftVal + delta);
+        if (next !== draftVal) {
+          draftVal = next;
+          this.vibrate(10);
+        } else {
+          clearTimers();
+        }
+      };
+
+      const commit = () => {
+        clearTimers();
+        if (draftVal === null) return;
+        const finalVal = draftVal;
+        const origVal = initialVal;
+        draftVal = null;
+        initialVal = null;
+        if (finalVal !== origVal) {
+          this.adjustSessionQuestionCount(finalVal, false);
+        }
+      };
+
+      btn.addEventListener('pointerdown', (e) => {
+        if (btn.disabled) return;
+        e.preventDefault();
+        speechService.unlock();
+        if (this.currentMode === AppMode.SPEED_TEST) {
+          this.clearSpeedTimers();
+        }
+        initialVal = this.queue ? this.queue.length : 0;
+        draftVal = initialVal;
+        step();
+        holdDelay = setTimeout(() => {
+          holdInterval = setInterval(step, 110);
+        }, 360);
       });
-    }
-    if (this.btnCountM5) {
-      this.btnCountM5.addEventListener('click', () => {
-        const cur = this.queue ? this.queue.length : 0;
-        this.adjustSessionQuestionCount(cur - 5);
-      });
-    }
+
+      btn.addEventListener('pointerup', commit);
+      btn.addEventListener('pointercancel', commit);
+      btn.addEventListener('pointerleave', commit);
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    };
+
+    bindCountHoldButton(this.btnCountM10, -10);
+    bindCountHoldButton(this.btnCountM5, -5);
+    bindCountHoldButton(this.btnCountP5, 5);
+    bindCountHoldButton(this.btnCountP10, 10);
+
     if (this.btnCountReset) {
       this.btnCountReset.addEventListener('click', () => {
         const info = this.getCurrentModeCountInfo();
-        this.adjustSessionQuestionCount(info.defaultCount);
+        this.adjustSessionQuestionCount(info.defaultCount, true);
       });
     }
-    if (this.btnCountP5) {
-      this.btnCountP5.addEventListener('click', () => {
-        const cur = this.queue ? this.queue.length : 0;
-        this.adjustSessionQuestionCount(cur + 5);
+
+    // カード右上の編集ボタン＆モーダル
+    if (this.btnEditCard) {
+      this.btnEditCard.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.openEditWordModal();
       });
     }
-    if (this.btnCountP10) {
-      this.btnCountP10.addEventListener('click', () => {
-        const cur = this.queue ? this.queue.length : 0;
-        this.adjustSessionQuestionCount(cur + 10);
+    if (this.editWordModalCloseBtn) {
+      this.editWordModalCloseBtn.addEventListener('click', () => {
+        if (this.editWordModal) this.editWordModal.classList.remove('open');
       });
     }
+    if (this.editWordModal) {
+      this.editWordModal.addEventListener('click', (e) => {
+        if (e.target === this.editWordModal) this.editWordModal.classList.remove('open');
+      });
+    }
+    if (this.editWordForm) {
+      this.editWordForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        this.handleSaveEditedWord();
+      });
+    }
+
     if (this.btnFail) this.btnFail.addEventListener('click', () => this.swipe.triggerSwipe('left'));
     if (this.btnPass) this.btnPass.addEventListener('click', () => this.swipe.triggerSwipe('right'));
     if (this.btnFlip) this.btnFlip.addEventListener('click', () => this.toggleMeaning());
@@ -2187,7 +2346,7 @@ class VocabSwipeApp {
       if (lang === 'ja') {
         speechService.speakJapanese(item.meaning, true, item.id);
       } else {
-        speechService.speakEnglish(item.word, true, item.id);
+        speechService.speakEnglish(item.word, true, this.getAudioId(item, 'en'));
       }
     };
 
@@ -2313,7 +2472,7 @@ class VocabSwipeApp {
       if (!item) return;
 
       // 手動でタップした場合は設定に関わらず英語音声を強制再生
-      speechService.speakEnglish(item.word, true, item.id);
+      speechService.speakEnglish(item.word, true, this.getAudioId(item, 'en'));
     });
 
     window.addEventListener('keydown', (e) => {
@@ -2636,6 +2795,66 @@ class VocabSwipeApp {
     await this.renderRecentCustomWords();
     if (this.inputNewWord) {
       setTimeout(() => this.inputNewWord.focus(), 100);
+    }
+  }
+
+  openEditWordModal() {
+    if (!this.editWordModal || !this.queue || this.currentIndex >= this.queue.length) return;
+    const item = this.queue[this.currentIndex];
+    if (!item) return;
+
+    if (this.currentMode === AppMode.SPEED_TEST && !this.isSpeedPaused) {
+      this.pauseSpeedMode(false);
+    }
+
+    if (this.inputEditWord) this.inputEditWord.value = item.word || '';
+    if (this.inputEditMeaning) this.inputEditMeaning.value = item.meaning || '';
+    if (this.inputEditPhonetic) this.inputEditPhonetic.value = item.phonetic || '';
+    if (this.inputEditExample) this.inputEditExample.value = item.example || '';
+
+    this.editWordModal.classList.add('open');
+    if (this.inputEditWord) {
+      setTimeout(() => this.inputEditWord.focus(), 100);
+    }
+  }
+
+  async handleSaveEditedWord() {
+    if (!this.queue || this.currentIndex >= this.queue.length) return;
+    const item = this.queue[this.currentIndex];
+    if (!item) return;
+
+    const newWord = (this.inputEditWord ? this.inputEditWord.value : '').trim();
+    const newMeaning = (this.inputEditMeaning ? this.inputEditMeaning.value : '').trim();
+    const newPhonetic = (this.inputEditPhonetic ? this.inputEditPhonetic.value : '').trim();
+    const newExample = (this.inputEditExample ? this.inputEditExample.value : '').trim();
+
+    if (!newWord || !newMeaning) return;
+
+    const enChanged = newWord !== (item.word || '').trim();
+    const jaChanged = newMeaning !== (item.meaning || '').trim();
+
+    item.word = newWord;
+    item.meaning = newMeaning;
+    item.phonetic = newPhonetic;
+    item.example = newExample;
+    if (enChanged) item.editedEn = true;
+    if (jaChanged) item.editedJa = true;
+    item.updatedAt = Date.now();
+
+    await db.saveWord(item);
+
+    // メモリ上の allWords にも反映
+    const idxAll = this.allWords.findIndex(w => w.id === item.id);
+    if (idxAll !== -1) {
+      this.allWords[idxAll] = { ...this.allWords[idxAll], ...item };
+    }
+
+    if (this.editWordModal) this.editWordModal.classList.remove('open');
+    const wasRevealed = this.isRevealed;
+    this.showCurrentWord(false);
+    if (wasRevealed) {
+      this.isRevealed = true;
+      this.meaningContainer.style.display = 'flex';
     }
   }
 

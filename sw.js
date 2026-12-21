@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vocab-master-v71';
+const CACHE_NAME = 'vocab-master-v72';
 const AUDIO_CACHE_NAME = 'vocab-audio-v1';
 const ASSETS = [
   './',

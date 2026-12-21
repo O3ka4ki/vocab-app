@@ -73,9 +73,9 @@ export class MethodEngine {
   }
 
   /**
-   * ☀️ 日中スキマ学習デッキを生成 (最大100語・水増し無し)
-   * 対象: 持ち越し + 未着手(unseen/new) + 学習中(learning) のみ
-   * ※ 学習済み(learned) や 暗記済み(mastered) からの水増し補充は行わない
+   * ☀️ 日中スキマ学習デッキを生成 (標準最大100語・未着手は含まない)
+   * 対象: 持ち越し + 学習中(learning) のみ
+   * ※ 未着手(unseen/new)・学習済み(learned)・暗記済み(mastered)・即答済み(instant) は含めない
    */
   generateDailyDeck(allWords, carryoverIds = [], existingDeck = null, limit = this.DAILY_LIMIT) {
     const logicalDate = this.getLogicalDate();
@@ -83,15 +83,15 @@ export class MethodEngine {
     const targetLimit = Math.max(1, Number(limit) || this.DAILY_LIMIT);
 
     const isEligibleForDayStudy = (w) => {
-      return w && w.status !== 'weekly_pending' && w.status !== 'learned' && w.status !== 'mastered' && w.status !== 'instant';
+      return w && w.status === 'learning';
     };
 
     // 既存デッキが DAY_STUDY かつ 今日の日付の場合のみ再利用
     if (existingDeck && existingDeck.date === logicalDate && existingDeck.mode === AppMode.DAY_STUDY) {
-      // 合格済み・暗記済み単語を除外
+      // 学習中以外の単語（未着手・合格済み・暗記済み等）を除外
       let activeIds = (existingDeck.wordIds || []).filter(id => isEligibleForDayStudy(wordMap.get(id)));
 
-      // 持ち越しに追加された単語があれば先頭側に組み込む
+      // 持ち越しに追加された学習中単語があれば先頭側に組み込む
       const activeSet = new Set(activeIds);
       for (const cid of carryoverIds) {
         if (activeIds.length >= targetLimit) break;
@@ -107,25 +107,14 @@ export class MethodEngine {
         activeIds = activeIds.slice(0, targetLimit);
       }
 
-      // 上限未満の場合は「未着手 → 学習中」の範囲内でのみ補充（水増し無し）
+      // 上限未満の場合は「学習中(learning)」の範囲内でのみ補充（未着手は含まない）
       if (activeIds.length < targetLimit) {
         const usedSet = new Set(activeIds);
-
-        // ① 未着手(unseen/new)から補充
-        const unseen = allWords.filter(w => (!w.status || w.status === 'unseen' || w.status === 'new') && !usedSet.has(w.id));
-        const needed1 = targetLimit - activeIds.length;
-        const newIds = unseen.slice(0, needed1).map(w => w.id);
-        activeIds.push(...newIds);
-        newIds.forEach(id => usedSet.add(id));
-
-        // ② 未着手が足りなければ、学習中(learning)から補充
-        if (activeIds.length < targetLimit) {
-          const needed2 = targetLimit - activeIds.length;
-          const learningWords = allWords.filter(w => w.status === 'learning' && !usedSet.has(w.id));
-          this.shuffle(learningWords);
-          const addIds = learningWords.slice(0, needed2).map(w => w.id);
-          activeIds.push(...addIds);
-        }
+        const needed = targetLimit - activeIds.length;
+        const learningWords = allWords.filter(w => w.status === 'learning' && !usedSet.has(w.id));
+        this.shuffle(learningWords);
+        const addIds = learningWords.slice(0, needed).map(w => w.id);
+        activeIds.push(...addIds);
       }
 
       existingDeck.wordIds = activeIds;
@@ -135,7 +124,7 @@ export class MethodEngine {
     const selectedIds = [];
     const usedSet = new Set();
 
-    // 1. 持ち越し単語（未習得のもののみ）
+    // 1. 持ち越し単語（学習中のもののみ）
     for (const cid of carryoverIds) {
       if (selectedIds.length >= targetLimit) break;
       const w = wordMap.get(cid);
@@ -145,21 +134,12 @@ export class MethodEngine {
       }
     }
 
-    // 2. 新規・未着手単語（unseen/new）から補充
+    // 2. 学習中（learning）から補充（未着手は含まない）
     if (selectedIds.length < targetLimit) {
-      const needed1 = targetLimit - selectedIds.length;
-      const unseen = allWords.filter(w => (!w.status || w.status === 'unseen' || w.status === 'new') && !usedSet.has(w.id));
-      const newIds = unseen.slice(0, needed1).map(w => w.id);
-      selectedIds.push(...newIds);
-      newIds.forEach(id => usedSet.add(id));
-    }
-
-    // 3. 未着手単語が足りない場合は、学習中（learning）から補充（水増し無し）
-    if (selectedIds.length < targetLimit) {
-      const needed2 = targetLimit - selectedIds.length;
+      const needed = targetLimit - selectedIds.length;
       const learningWords = allWords.filter(w => w.status === 'learning' && !usedSet.has(w.id));
       this.shuffle(learningWords);
-      const addIds = learningWords.slice(0, needed2).map(w => w.id);
+      const addIds = learningWords.slice(0, needed).map(w => w.id);
       selectedIds.push(...addIds);
     }
 
