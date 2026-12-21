@@ -6,14 +6,14 @@
   <title>VocabSwipe - 100単語スワイプ学習</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#090d16">
-  <link rel="stylesheet" href="css/style.css?v=73">
+  <link rel="stylesheet" href="css/style.css?v=74">
 </head>
 <body>
 
   <!-- Pocket Mode Long-Press Unlock Bar (Shown only in Pocket Mode) -->
   <div class="pocket-unlock-bar" id="pocket-unlock-bar" title="1.2秒長押しでポケットモード解除">
     <div class="pocket-unlock-fill" id="pocket-unlock-fill"></div>
-    <span class="pocket-unlock-text" id="pocket-unlock-text">🔒 長押しでポケットモード解除</span>
+    <span class="pocket-unlock-text" id="pocket-unlock-text">長押しでポケットモード解除</span>
   </div>
 
   <!-- Top Navigation & View Switcher -->
@@ -23,7 +23,7 @@
         カード学習
       </button>
       <button class="view-tab-btn" id="tab-btn-progress">
-        <span>📊</span> 全体進捗
+        全体進捗
       </button>
     </div>
 
@@ -31,22 +31,20 @@
     <div class="top-nav-right">
       <div class="sound-control-group">
         <button class="sound-chip-btn" id="btn-sound-en" title="英語自動発音 (ON/OFF)">
-          <span class="sound-chip-icon" id="sound-icon-en">🔊</span>
           <span class="sound-chip-label">英</span>
         </button>
         <button class="sound-chip-btn" id="btn-sound-ja" title="めくり時日本語読み上げ (ON/OFF)">
-          <span class="sound-chip-icon" id="sound-icon-ja">🔊</span>
           <span class="sound-chip-label">日</span>
         </button>
         <button class="sound-chip-btn boost-chip-btn" id="btn-sound-boost" title="音量スライダーを開く">
           <span class="sound-chip-label" id="sound-boost-label">450%</span>
         </button>
       </div>
-      <span class="streak-badge" id="header-streak-badge" title="連続学習日数">🔥 <span id="header-streak-text">0日連続</span></span>
-      <span class="timer-badge" id="header-timer-badge" style="display: none;" title="30分リセットまでの残り時間">⏳ <span id="header-timer-text">30:00</span></span>
+      <span class="streak-badge" id="header-streak-badge" title="連続学習日数"><span id="header-streak-text">0日連続</span></span>
+      <span class="timer-badge" id="header-timer-badge" style="display: none;" title="30分リセットまでの残り時間"><span id="header-timer-text">30:00</span></span>
       <span class="mode-badge" id="mode-badge" title="タップしてモード切り替え">日中 ▾</span>
       <button class="add-word-header-btn" id="btn-add-word" title="知らない単語をすぐ追加">＋</button>
-      <button class="pocket-mode-btn" id="btn-pocket-mode" title="ポケットモード（誤操作防止・全画面・省電力）">🔒</button>
+      <button class="pocket-mode-btn" id="btn-pocket-mode" title="ポケットモード（誤操作防止・全画面・省電力）" aria-label="ポケットモード"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></button>
     </div>
   </header>
 
@@ -87,7 +85,7 @@
         <div class="card-top">
           <span class="card-num" id="card-num">1 / 100</span>
           <div class="card-top-actions">
-            <button class="speed-pause-btn" id="btn-speed-pause" style="display: none;" title="一時停止 / 再開">⏸ 一時停止</button>
+            <button class="speed-pause-btn" id="btn-speed-pause" style="display: none;" title="一時停止 / 再開">一時停止</button>
             <button type="button" class="card-edit-btn" id="btn-edit-card" title="このカードを編集">•••</button>
           </div>
         </div>
@@ -111,26 +109,26 @@
         </div>
 
         <div class="card-bottom-hint">
-          タップで意味表示 ｜ 👈 ✕ 分からない ｜ 👉 ◯ 分かる
+          タップで意味表示 ｜ 左: 分からない ｜ 右: 分かる
         </div>
       </div>
 
       <!-- 下部巨大タップゾーン: 英語をもう一回再生 (親指のすぐ下) -->
       <button class="zone-btn zone-bottom-audio" id="btn-audio" title="英語の発音をもう一度聞く">
-        <span class="zone-audio-icon" id="zone-audio-icon">🔊</span>
+        <span class="zone-audio-icon" id="zone-audio-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></span>
         <span class="zone-btn-text">英語をもう一回再生</span>
       </button>
 
       <!-- Complete Overlay -->
       <div class="complete-overlay" id="complete-overlay">
-        <div class="complete-icon" id="complete-icon">🎉</div>
+        <div class="complete-icon" id="complete-icon" style="display: none;"></div>
         <h2 class="complete-title" id="complete-title">セッション完了！</h2>
         <p class="complete-desc" id="complete-desc"></p>
 
         <!-- 間違えた単語リスト（日中スキマ学習用） -->
         <div class="wrong-words-section" id="wrong-words-section" style="display: none;">
           <div class="wrong-words-header">
-            <span>⚠️ 間違えた単語（要復習）</span>
+            <span>間違えた単語（要復習）</span>
             <span class="wrong-words-count" id="wrong-words-count">0 語</span>
           </div>
           <div class="wrong-words-list" id="wrong-words-list"></div>
@@ -138,7 +136,7 @@
 
         <!-- 30分リセットタイマー表示 -->
         <div class="timer-indicator" id="timer-indicator" style="display: none;">
-          <span>⏳ 30分リセットまで: <strong id="timer-countdown">30:00</strong></span>
+          <span>30分リセットまで: <strong id="timer-countdown">30:00</strong></span>
         </div>
 
         <!-- アクションボタン群 -->
@@ -163,21 +161,21 @@
         </div>
         <!-- 5-Color Stacked Progress Bar -->
         <div class="hero-bar-track stacked-bar">
-          <div class="hero-bar-segment seg-instant" id="dash-seg-instant" title="💎 即答済み" style="width: 0%;"></div>
-          <div class="hero-bar-segment seg-mastered" id="dash-seg-mastered" title="👑 暗記済み" style="width: 0%;"></div>
+          <div class="hero-bar-segment seg-instant" id="dash-seg-instant" title="即答済み" style="width: 0%;"></div>
+          <div class="hero-bar-segment seg-mastered" id="dash-seg-mastered" title="暗記済み" style="width: 0%;"></div>
           <div class="hero-bar-segment seg-learned" id="dash-seg-learned" title="学習済み" style="width: 0%;"></div>
-          <div class="hero-bar-segment seg-learning" id="dash-seg-learning" title="🔥 学習中" style="width: 0%;"></div>
+          <div class="hero-bar-segment seg-learning" id="dash-seg-learning" title="学習中" style="width: 0%;"></div>
         </div>
         <!-- Legend / Stats Row -->
         <div class="hero-legend-row">
-          <div class="legend-item"><span class="legend-dot dot-instant"></span> 💎 即答済み: <strong id="dash-legend-instant">0</strong></div>
-          <div class="legend-item"><span class="legend-dot dot-mastered"></span> 👑 暗記済み: <strong id="dash-legend-mastered">0</strong></div>
+          <div class="legend-item"><span class="legend-dot dot-instant"></span> 即答済み: <strong id="dash-legend-instant">0</strong></div>
+          <div class="legend-item"><span class="legend-dot dot-mastered"></span> 暗記済み: <strong id="dash-legend-mastered">0</strong></div>
           <div class="legend-item"><span class="legend-dot dot-learned"></span> 学習済み: <strong id="dash-legend-learned">0</strong></div>
-          <div class="legend-item"><span class="legend-dot dot-learning"></span> 🔥 学習中: <strong id="dash-legend-learning">0</strong></div>
-          <div class="legend-item"><span class="legend-dot dot-unseen"></span> 💤 未着手: <strong id="dash-legend-unseen">0</strong></div>
+          <div class="legend-item"><span class="legend-dot dot-learning"></span> 学習中: <strong id="dash-legend-learning">0</strong></div>
+          <div class="legend-item"><span class="legend-dot dot-unseen"></span> 未着手: <strong id="dash-legend-unseen">0</strong></div>
         </div>
         <div class="hero-stats-row">
-          <span>💎 即答: <strong id="dash-instant-count" style="color: #c084fc;">0</strong> 語 ／ 👑 暗記: <strong id="dash-mastered-count" style="color: #10b981;">0</strong> 語</span>
+          <span>即答: <strong id="dash-instant-count" style="color: #c084fc;">0</strong> 語 ／ 暗記: <strong id="dash-mastered-count" style="color: #10b981;">0</strong> 語</span>
           <span>全 <strong id="dash-total-count">0</strong> 語中</span>
         </div>
       </div>
@@ -186,11 +184,11 @@
       <div class="status-grid grid-5col">
         <div class="status-card card-instant">
           <span class="status-card-num" id="stat-count-instant">0</span>
-          <span class="status-card-label">💎 即答済み</span>
+          <span class="status-card-label">即答済み</span>
         </div>
         <div class="status-card card-mastered">
           <span class="status-card-num" id="stat-count-mastered">0</span>
-          <span class="status-card-label">👑 暗記済み</span>
+          <span class="status-card-label">暗記済み</span>
         </div>
         <div class="status-card card-learned">
           <span class="status-card-num" id="stat-count-learned">0</span>
@@ -198,24 +196,23 @@
         </div>
         <div class="status-card card-learning">
           <span class="status-card-num" id="stat-count-learning">0</span>
-          <span class="status-card-label">🔥 学習中</span>
+          <span class="status-card-label">学習中</span>
         </div>
         <div class="status-card card-unseen">
           <span class="status-card-num" id="stat-count-unseen">0</span>
-          <span class="status-card-label">💤 未着手</span>
+          <span class="status-card-label">未着手</span>
         </div>
       </div>
 
       <!-- Carryover Notice -->
       <div class="carryover-alert" id="dash-carryover-box">
-        <span>⚠️ 明日のデッキへスライド予定</span>
+        <span>明日のデッキへスライド予定</span>
         <strong id="dash-carryover-count">0 語</strong>
       </div>
 
       <!-- Initial Screening Hero Card -->
       <div class="test-hero-card screening-card" style="margin-bottom: 14px; border: 1px solid rgba(56, 189, 248, 0.3); background: linear-gradient(135deg, rgba(56, 189, 248, 0.08), rgba(99, 102, 241, 0.06));">
         <div class="test-card-header">
-          <span class="test-card-icon" style="background: rgba(56, 189, 248, 0.2);">🔍</span>
           <div>
             <h3 class="test-card-title" style="color: #38bdf8;">知っている単語の初回スクリーニング</h3>
           </div>
@@ -232,14 +229,13 @@
       <!-- Learned Retention Test Card (3-Day & 7-Day) -->
       <div class="test-hero-card retention-card" style="margin-bottom: 14px; border: 1px solid rgba(59, 130, 246, 0.4); background: linear-gradient(135deg, rgba(59, 130, 246, 0.14), rgba(16, 185, 129, 0.08));">
         <div class="test-card-header">
-          <span class="test-card-icon" style="background: rgba(59, 130, 246, 0.22); color: #60a5fa; font-weight: 800; font-size: 0.95rem;">3/7</span>
           <div>
             <h3 class="test-card-title" style="color: #60a5fa;">学習済み・定着テスト（3日後 → 7日後）</h3>
           </div>
         </div>
         <p class="test-card-desc">
-          【学習済み】の単語を <strong>3日後（最大50問）→ 7日後（最大50問）</strong> の2段階クリアで【👑 暗記済み】へ昇格します。<br>
-          <strong>※期間を満たした古い順から出題し、忘れた単語は【🔥 学習中】に戻ります。</strong>
+          【学習済み】の単語を <strong>3日後（最大50問）→ 7日後（最大50問）</strong> の2段階クリアで【暗記済み】へ昇格します。<br>
+          <strong>※期間を満たした古い順から出題し、忘れた単語は【学習中】に戻ります。</strong>
         </p>
         <div class="retention-status-row">
           <div class="retention-pill">
@@ -264,26 +260,24 @@
       <!-- Speed Instant Recall Test Card (50 Questions, 0.5s + 0.7s) -->
       <div class="test-hero-card speed-card" style="margin-bottom: 14px; border: 1px solid rgba(192, 132, 252, 0.45); background: linear-gradient(135deg, rgba(168, 85, 247, 0.16), rgba(56, 189, 248, 0.1));">
         <div class="test-card-header">
-          <span class="test-card-icon" style="background: rgba(168, 85, 247, 0.24);">💎</span>
           <div>
-            <h3 class="test-card-title" style="color: #d8b4fe;">💎 高速即答モード（50問・0.5秒）</h3>
+            <h3 class="test-card-title" style="color: #d8b4fe;">高速即答モード（50問・0.5秒）</h3>
           </div>
         </div>
         <p class="test-card-desc">
-          【👑 暗記済み】の単語を <strong>英語終了後0.5秒で自動めくり → 日本語終了後0.7秒以内に右スワイプ</strong> で【💎 即答済み】へ昇格！<br>
-          <strong>※左スワイプで【🔥 学習中】へ戻り、触らず時間切れなら【👑 暗記済み】に留め置きます。</strong>
+          【暗記済み】の単語を <strong>英語終了後0.5秒で自動めくり → 日本語終了後0.7秒以内に右スワイプ</strong> で【即答済み】へ昇格！<br>
+          <strong>※左スワイプで【学習中】へ戻り、触らず時間切れなら【暗記済み】に留め置きます。</strong>
         </p>
         <button class="btn-start-test btn-speed-test" id="btn-start-speed-test">
-          <span>💎</span> 高速即答モード（50問）を開始
+          高速即答モード（50問）を開始
         </button>
       </div>
 
       <!-- 100-Question Confirmation Test Card -->
       <div class="test-hero-card">
         <div class="test-card-header">
-          <span class="test-card-icon">🎯</span>
           <div>
-            <h3 class="test-card-title">👑 暗記済み確認テスト（100問）</h3>
+            <h3 class="test-card-title">暗記済み確認テスト（100問）</h3>
           </div>
         </div>
         <p class="test-card-desc">
@@ -291,14 +285,13 @@
           <strong>※ここで間違えた単語は、学習中へ戻り日中スキマ学習に組み込まれます。</strong>
         </p>
         <button class="btn-start-test" id="btn-start-confirm-test">
-          <span>🚀</span> 確認テスト（100問）を開始
+          確認テスト（100問）を開始
         </button>
       </div>
 
       <!-- Data Backup / Transfer Card (JSON Export & Import) -->
       <div class="test-hero-card backup-card" style="margin-top: 14px; border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(15, 23, 42, 0.6);">
         <div class="test-card-header">
-          <span class="test-card-icon" style="background: rgba(148, 163, 184, 0.18);">💾</span>
           <div>
             <h3 class="test-card-title" style="color: #e2e8f0;">データのバックアップ・引き継ぎ</h3>
           </div>
@@ -307,8 +300,8 @@
           学習状況・3日/7日テストの進捗・連続日数をJSONファイルで保存できます。機種変更時はLINEのKeepメモやGoogleドライブ等に送っておき、新しいスマホから読み込んで引き継げます。
         </p>
         <div class="audio-test-row">
-          <button class="btn-action-secondary" id="btn-export-backup">📤 保存・共有</button>
-          <button class="btn-action-secondary" id="btn-import-backup">📥 復元する</button>
+          <button class="btn-action-secondary" id="btn-export-backup">保存・共有</button>
+          <button class="btn-action-secondary" id="btn-import-backup">復元する</button>
         </div>
         <input type="file" id="input-import-backup" accept=".json,application/json" style="display: none;">
       </div>
@@ -327,7 +320,7 @@
       <div class="mode-option-list">
         <div class="mode-option-item" data-mode="screening">
           <div class="option-left">
-            <span class="option-title">🔍 全体初回スクリーニング</span>
+            <span class="option-title">全体初回スクリーニング</span>
             <span class="option-desc">知っている単語をサクサク仕分けて【暗記済み】に移動</span>
           </div>
           <span class="option-badge" style="color: #38bdf8;">仕分け</span>
@@ -362,14 +355,14 @@
         </div>
         <div class="mode-option-item" data-mode="speed_test">
           <div class="option-left">
-            <span class="option-title">💎 高速即答モード（50問）</span>
+            <span class="option-title">高速即答モード（50問）</span>
             <span class="option-desc">英語終了後0.5秒で自動めくり→日本語終了後0.7秒以内スワイプで【即答済み】へ昇格</span>
           </div>
           <span class="option-badge" style="color: #c084fc;">高速50</span>
         </div>
         <div class="mode-option-item" data-mode="confirm_test">
           <div class="option-left">
-            <span class="option-title">🎯 暗記済み確認テスト（100問）</span>
+            <span class="option-title">暗記済み確認テスト（100問）</span>
             <span class="option-desc">暗記済みから一番古い順に100問を選びランダム出題</span>
           </div>
           <span class="option-badge" style="color: #a5b4fc;">確認</span>
@@ -382,7 +375,7 @@
   <div class="modal-overlay" id="audio-modal">
     <div class="bottom-sheet audio-sheet">
       <div class="sheet-header">
-        <h3 class="sheet-title">🔊 音量調整</h3>
+        <h3 class="sheet-title">音量調整</h3>
         <button class="sheet-close-btn" id="audio-modal-close-btn">✕</button>
       </div>
       <div class="audio-modal-content">
@@ -431,8 +424,8 @@
         </div>
 
         <div class="audio-test-row">
-          <button class="btn-action-secondary" id="btn-audio-test-en">🔊 英語テスト</button>
-          <button class="btn-action-secondary" id="btn-audio-test-ja">🔊 日本語テスト</button>
+          <button class="btn-action-secondary" id="btn-audio-test-en">英語テスト</button>
+          <button class="btn-action-secondary" id="btn-audio-test-ja">日本語テスト</button>
         </div>
 
         <div class="audio-slider-group">
@@ -441,7 +434,7 @@
             <strong class="audio-slider-val" id="vibrate-state-val">ON</strong>
           </div>
           <div class="audio-test-row">
-            <button class="btn-action-secondary" id="btn-vibrate-toggle">📳 ON / OFF 切替</button>
+            <button class="btn-action-secondary" id="btn-vibrate-toggle">ON / OFF 切替</button>
             <button class="btn-action-secondary" id="btn-vibrate-test">テスト振動</button>
           </div>
           <div id="vibrate-test-status" style="font-size: 0.78rem; color: #94a3b8; text-align: center; display: none;"></div>
@@ -488,7 +481,7 @@
   <div class="modal-overlay" id="edit-word-modal">
     <div class="bottom-sheet add-word-sheet">
       <div class="sheet-header">
-        <h3 class="sheet-title">✎ カードを編集</h3>
+        <h3 class="sheet-title">カードを編集</h3>
         <button class="sheet-close-btn" id="edit-word-modal-close-btn">✕</button>
       </div>
       <form class="add-word-form" id="edit-word-form" autocomplete="off">
@@ -508,12 +501,12 @@
           <label class="form-label" for="input-edit-example">例文・メモ（任意）</label>
           <input type="text" class="form-input" id="input-edit-example" placeholder="例文や覚え方メモ">
         </div>
-        <button type="submit" class="btn-action" id="btn-submit-edit-word">💾 変更を保存する</button>
+        <button type="submit" class="btn-action" id="btn-submit-edit-word">変更を保存する</button>
       </form>
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=73"></script>
+  <script type="module" src="js/app.js?v=74"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let refreshing = false;
@@ -524,7 +517,7 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=73').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=74').then((reg) => {
           reg.update();
         }).catch(() => {});
       });

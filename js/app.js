@@ -216,7 +216,7 @@ class VocabSwipeApp {
       this.btnSoundEn.title = soundEn ? '英語自動音声: ON (タップでOFF)' : '英語自動音声: OFF (タップでON)';
     }
     if (this.soundIconEn) {
-      this.soundIconEn.textContent = soundEn ? '🔊' : '🔇';
+      this.soundIconEn.textContent = '';
     }
 
     if (this.btnSoundJa) {
@@ -224,7 +224,7 @@ class VocabSwipeApp {
       this.btnSoundJa.title = soundJa ? '日本語めくり音声: ON (タップでOFF)' : '日本語めくり音声: OFF (タップでON)';
     }
     if (this.soundIconJa) {
-      this.soundIconJa.textContent = soundJa ? '🔊' : '🔇';
+      this.soundIconJa.textContent = '';
     }
 
     if (this.btnAudio) {
@@ -232,7 +232,7 @@ class VocabSwipeApp {
       this.btnAudio.title = '英語の発音をもう一度聞く (タップで再生)';
     }
     if (this.zoneAudioIcon) {
-      this.zoneAudioIcon.textContent = soundEn ? '🔊' : '🔈';
+      this.zoneAudioIcon.style.opacity = soundEn ? '1' : '0.45';
     }
     if (this.btnSoundBoost && this.soundBoostLabel) {
       const s = speechService.getAudioSettings();
@@ -263,7 +263,7 @@ class VocabSwipeApp {
       this.vibrateStateVal.style.color = this.vibrationEnabled ? '#34d399' : '#94a3b8';
     }
     if (this.btnVibrateToggle) {
-      this.btnVibrateToggle.textContent = this.vibrationEnabled ? '📳 OFFにする' : '📳 ONにする';
+      this.btnVibrateToggle.textContent = this.vibrationEnabled ? 'OFFにする' : 'ONにする';
     }
   }
 
@@ -630,7 +630,7 @@ class VocabSwipeApp {
     this.allWords = await db.getAllWords();
     const pool = this.allWords.filter(w => w.status === 'mastered');
     if (pool.length === 0) {
-      alert('高速即答モードの対象となる【👑 暗記済み】の単語がありません。');
+      alert('高速即答モードの対象となる【暗記済み】の単語がありません。');
       return;
     }
     this.clearSpeedTimers();
@@ -952,15 +952,15 @@ class VocabSwipeApp {
     if (this.currentMode === AppMode.SCREENING) {
       if (this.stampPass) this.stampPass.textContent = '◯ 知ってる (習得済みへ)';
       if (this.stampFail) this.stampFail.textContent = '✕ 知らない (学習デッキへ)';
-      if (this.cardHint) this.cardHint.textContent = 'タップで意味表示 ｜ 👈 ✕ 知らない ｜ 👉 ◯ 知ってる';
+      if (this.cardHint) this.cardHint.textContent = 'タップで意味表示 ｜ 左: 知らない ｜ 右: 知ってる';
     } else if (isSpeed) {
-      if (this.stampPass) this.stampPass.textContent = '💎 即答！ (昇格)';
+      if (this.stampPass) this.stampPass.textContent = '◯ 即答 (昇格)';
       if (this.stampFail) this.stampFail.textContent = '✕ 忘れた (学習中へ)';
-      if (this.cardHint) this.cardHint.textContent = '0.8秒自動めくり ｜ 👉 💎即答 ｜ 👈 ✕やり直し ｜ 放置→維持';
+      if (this.cardHint) this.cardHint.textContent = '0.5秒自動めくり ｜ 右: 即答 ｜ 左: やり直し ｜ 放置: 維持';
     } else {
       if (this.stampPass) this.stampPass.textContent = '◯ 分かる';
       if (this.stampFail) this.stampFail.textContent = '✕ 分からない';
-      if (this.cardHint) this.cardHint.textContent = 'タップで意味表示 ｜ 👈 ✕ 分からない ｜ 👉 ◯ 分かる';
+      if (this.cardHint) this.cardHint.textContent = 'タップで意味表示 ｜ 左: 分からない ｜ 右: 分かる';
     }
 
     this.updateTimerDisplay();
@@ -978,7 +978,7 @@ class VocabSwipeApp {
   updateSpeedPauseButtonUI() {
     if (!this.btnSpeedPause) return;
     this.btnSpeedPause.classList.toggle('paused', this.isSpeedPaused);
-    this.btnSpeedPause.textContent = this.isSpeedPaused ? '▶ 再開' : '⏸ 一時停止';
+    this.btnSpeedPause.textContent = this.isSpeedPaused ? '再開' : '一時停止';
   }
 
   pauseSpeedMode(silent = false) {
@@ -990,7 +990,7 @@ class VocabSwipeApp {
       this.speedBarFill.style.transition = 'none';
     }
     if (this.speedPhaseLabel && !silent) {
-      this.speedPhaseLabel.textContent = '⏸ 一時停止中（▶ 再開 またはスワイプ）';
+      this.speedPhaseLabel.textContent = '一時停止中（再開 またはスワイプ）';
     }
   }
 
@@ -1039,7 +1039,7 @@ class VocabSwipeApp {
     this.speedPhase = 'think';
     this.setSpeedBarFull(false);
     if (this.speedPhaseLabel) {
-      this.speedPhaseLabel.textContent = '🔊 英語再生中...（分かれば即右スワイプ）';
+      this.speedPhaseLabel.textContent = '英語再生中...（分かれば即右スワイプ）';
     }
 
     speechService.speakEnglish(item.word, false, this.getAudioId(item, 'en'), () => {
@@ -1082,7 +1082,7 @@ class VocabSwipeApp {
     this.speedPhase = 'judge';
     this.setSpeedBarFull(true);
     if (this.speedPhaseLabel) {
-      this.speedPhaseLabel.textContent = '🔊 日本語再生中...（スワイプで判定）';
+      this.speedPhaseLabel.textContent = '日本語再生中...（スワイプで判定）';
     }
 
     if (item && item.meaning) {
@@ -1223,10 +1223,10 @@ class VocabSwipeApp {
         this.btnStartRetention3d.innerHTML = `3日後テストを開始（${cnt}問 / 対象${retention.stage0ReadyCount}語）`;
       } else if (retention.stage0Total > 0 && retention.stage0MinRemaining !== null) {
         this.btnStartRetention3d.disabled = true;
-        this.btnStartRetention3d.innerHTML = `<span>🔒</span> 3日後テスト（最短あと${retention.stage0MinRemaining}日 / 待機${retention.stage0Total}語）`;
+        this.btnStartRetention3d.innerHTML = `3日後テスト（最短あと${retention.stage0MinRemaining}日 / 待機${retention.stage0Total}語）`;
       } else {
         this.btnStartRetention3d.disabled = true;
-        this.btnStartRetention3d.innerHTML = '<span>🔒</span> 3日後テスト待ちの単語なし (0語)';
+        this.btnStartRetention3d.innerHTML = '3日後テスト待ちの単語なし (0語)';
       }
     }
 
@@ -1237,10 +1237,10 @@ class VocabSwipeApp {
         this.btnStartRetention7d.innerHTML = `7日後テストを開始（${cnt}問 / 対象${retention.stage1ReadyCount}語）`;
       } else if (retention.stage1Total > 0 && retention.stage1MinRemaining !== null) {
         this.btnStartRetention7d.disabled = true;
-        this.btnStartRetention7d.innerHTML = `<span>🔒</span> 7日後テスト（最短あと${retention.stage1MinRemaining}日 / 待機${retention.stage1Total}語）`;
+        this.btnStartRetention7d.innerHTML = `7日後テスト（最短あと${retention.stage1MinRemaining}日 / 待機${retention.stage1Total}語）`;
       } else {
         this.btnStartRetention7d.disabled = true;
-        this.btnStartRetention7d.innerHTML = '<span>🔒</span> 7日後テスト待ちの単語なし (0語)';
+        this.btnStartRetention7d.innerHTML = '7日後テスト待ちの単語なし (0語)';
       }
     }
 
@@ -1248,11 +1248,11 @@ class VocabSwipeApp {
     if (this.btnStartSpeedTest) {
       if (mastered === 0) {
         this.btnStartSpeedTest.disabled = true;
-        this.btnStartSpeedTest.innerHTML = '<span>🔒</span> 対象の暗記済み単語なし (0語)';
+        this.btnStartSpeedTest.innerHTML = '対象の暗記済み単語なし (0語)';
       } else {
         const cnt = Math.min(mastered, SPEED_CONFIG.TEST_LIMIT);
         this.btnStartSpeedTest.disabled = false;
-        this.btnStartSpeedTest.innerHTML = `<span>💎</span> 高速即答モード（${cnt}問 / 残${mastered}語）を開始`;
+        this.btnStartSpeedTest.innerHTML = `高速即答モード（${cnt}問 / 残${mastered}語）を開始`;
       }
     }
 
@@ -1260,11 +1260,11 @@ class VocabSwipeApp {
     const confirmPoolCount = mastered + instant;
     if (confirmPoolCount === 0) {
       this.btnStartConfirmTest.disabled = true;
-      this.btnStartConfirmTest.innerHTML = '<span>🔒</span> 暗記済みの単語がまだありません (0語)';
+      this.btnStartConfirmTest.innerHTML = '暗記済みの単語がまだありません (0語)';
     } else {
       this.btnStartConfirmTest.disabled = false;
       const testCount = Math.min(confirmPoolCount, 100);
-      this.btnStartConfirmTest.innerHTML = `<span>🚀</span> 👑 暗記済みから確認テスト（${testCount}問・古い順）を開始`;
+      this.btnStartConfirmTest.innerHTML = `暗記済みから確認テスト（${testCount}問・古い順）を開始`;
     }
   }
 
@@ -1283,14 +1283,14 @@ class VocabSwipeApp {
         this.progressBar.style.width = '100%';
 
         if (this.currentMode === AppMode.DAY_STUDY) {
-          this.wordText.textContent = '日中学習の対象なし 🎉';
-          this.meaningText.textContent = '学習中の単語は0語です！未着手単語は「🔍 初回スクリーニング」で仕分けるか、「📊 全体進捗」から定着・確認テストに進みましょう。';
+          this.wordText.textContent ='日中学習の対象なし';
+          this.meaningText.textContent = '学習中の単語は0語です！未着手単語は「初回スクリーニング」で仕分けるか、「全体進捗」から定着・確認テストに進みましょう。';
         } else if (this.currentMode === AppMode.MORNING_TEST) {
           this.wordText.textContent = '前日の学習単語なし';
-          this.meaningText.textContent = '前日の日中スキマ学習で勉強した単語がありません。「📊 全体進捗」から定着テスト・確認テストを進めましょう。';
+          this.meaningText.textContent = '前日の日中スキマ学習で勉強した単語がありません。「全体進捗」から定着テスト・確認テストを進めましょう。';
         } else {
-          this.wordText.textContent = '対象単語がありません 🎉';
-          this.meaningText.textContent = '「📊 全体進捗」から他のテストや学習を選択してください。';
+          this.wordText.textContent ='対象単語がありません';
+          this.meaningText.textContent = '「全体進捗」から他のテストや学習を選択してください。';
         }
         return;
       }
@@ -1351,7 +1351,7 @@ class VocabSwipeApp {
     // 裏面の例文・フレーズ表示
     let exampleHtml = '';
     if (phraseText) {
-      exampleHtml += `<div class="phrase-tag" style="margin-bottom: 6px; font-weight: 600; color: #38bdf8;">📌 ${escapeHTML(phraseText)}</div>`;
+      exampleHtml += `<div class="phrase-tag" style="margin-bottom: 6px; font-weight: 600; color: #38bdf8;">${escapeHTML(phraseText)}</div>`;
     }
     if (item.example) {
       exampleHtml += `<div class="example-text">${escapeHTML(item.example)}</div>`;
@@ -1672,7 +1672,7 @@ class VocabSwipeApp {
 
       if (failedWords.length > 0) {
         // まだ間違えた単語がある場合
-        this.completeIcon.textContent = '📝';
+        this.completeIcon.textContent = '';
         this.completeTitle.textContent = '1周のチェック完了！';
         const correctCount = this.queue.length - failedWords.length;
         this.completeDesc.innerHTML = `正解: <strong>${correctCount}</strong> / <strong>${this.queue.length}</strong> 単語<br>間違えた単語を確認して、次の一周へ進みましょう。`;
@@ -1689,7 +1689,7 @@ class VocabSwipeApp {
         await db.setState('day_study_round_failed_ids', failedWords.map(w => w.id));
       } else {
         // 全問正解（クリア！）
-        this.completeIcon.textContent = '🎉';
+        this.completeIcon.textContent = '';
         this.completeTitle.textContent = '全問クリア！完全制覇！';
         this.completeDesc.innerHTML = `本日の単語をすべて覚えました！素晴らしい集中力です。<br>最初のスタートから30分後に自動リセットされます。`;
 
@@ -1735,7 +1735,7 @@ class VocabSwipeApp {
         }
       }
 
-      this.completeIcon.textContent = '🎉';
+      this.completeIcon.textContent = '';
       this.completeTitle.textContent = 'スクリーニング完了！';
       this.completeDesc.innerHTML = `知っている単語 <strong>${knownCount}</strong> 語を【暗記済み】へ移動しました！<br>知らない単語 <strong>${unknownCount}</strong> 語が日々のスキマ学習デッキで集中的に出題されます。`;
 
@@ -1772,12 +1772,12 @@ class VocabSwipeApp {
       const stats = engine.getRetentionStats(this.allWords);
       const remainingReady = is3d ? stats.stage0ReadyCount : stats.stage1ReadyCount;
 
-      this.completeIcon.textContent = is3d ? '✅' : '👑';
+      this.completeIcon.textContent = '';
       this.completeTitle.textContent = is3d ? '3日後定着テスト完了！' : '7日後定着テスト完了！';
       if (is3d) {
-        this.completeDesc.innerHTML = `<strong>${passedIds.length}</strong> 語が【7日後テスト待ち】へ昇格！<br>🔥 間違えた <strong>${failedIds.length}</strong> 語は【学習中】へ戻りました。`;
+        this.completeDesc.innerHTML = `<strong>${passedIds.length}</strong> 語が【7日後テスト待ち】へ昇格！<br>間違えた <strong>${failedIds.length}</strong> 語は【学習中】へ戻りました。`;
       } else {
-        this.completeDesc.innerHTML = `👑 <strong>${passedIds.length}</strong> 語が【暗記済み（完全定着）】へ昇格！<br>🔥 間違えた <strong>${failedIds.length}</strong> 語は【学習中】へ戻りました。`;
+        this.completeDesc.innerHTML = `<strong>${passedIds.length}</strong> 語が【暗記済み（完全定着）】へ昇格！<br>間違えた <strong>${failedIds.length}</strong> 語は【学習中】へ戻りました。`;
       }
 
       if (failedIds.length > 0) {
@@ -1795,9 +1795,9 @@ class VocabSwipeApp {
           ? `続けて3日後テスト（${nextCnt}問 / 残${remainingReady}語）`
           : `続けて7日後テスト（${nextCnt}問 / 残${remainingReady}語）`;
         this.btnResetFull.style.display = 'block';
-        this.btnResetFull.textContent = '📊 全体進捗へ戻る';
+        this.btnResetFull.textContent = '全体進捗へ戻る';
       } else {
-        this.btnNextSession.textContent = '📊 全体進捗へ戻る';
+        this.btnNextSession.textContent = '全体進捗へ戻る';
         this.btnResetFull.style.display = 'none';
       }
       return;
@@ -1817,12 +1817,12 @@ class VocabSwipeApp {
       await this.updateDashboardStats();
       const remainingMastered = this.allWords.filter(w => w.status === 'mastered').length;
 
-      this.completeIcon.textContent = '💎';
+      this.completeIcon.textContent = '';
       this.completeTitle.textContent = '高速即答モード完了！';
       this.completeDesc.innerHTML =
-        `💎 <strong>${passed.length}</strong> 語が【即答済み】へ昇格！<br>` +
-        `👑 時間切れ <strong>${timedOut.length}</strong> 語は【暗記済み】を維持<br>` +
-        `🔥 間違えた <strong>${failed.length}</strong> 語は【学習中】へ戻しました。`;
+        `<strong>${passed.length}</strong> 語が【即答済み】へ昇格！<br>` +
+        `時間切れ <strong>${timedOut.length}</strong> 語は【暗記済み】を維持<br>` +
+        `間違えた <strong>${failed.length}</strong> 語は【学習中】へ戻しました。`;
 
       if (failed.length > 0) {
         const failedWords = failed.map(id => this.allWords.find(w => w.id === id)).filter(Boolean);
@@ -1835,11 +1835,11 @@ class VocabSwipeApp {
 
       if (remainingMastered > 0) {
         const nextCnt = Math.min(remainingMastered, SPEED_CONFIG.TEST_LIMIT);
-        this.btnNextSession.textContent = `💎 続けて高速即答（${nextCnt}問 / 残${remainingMastered}語）`;
+        this.btnNextSession.textContent = `続けて高速即答（${nextCnt}問 / 残${remainingMastered}語）`;
         this.btnResetFull.style.display = 'block';
-        this.btnResetFull.textContent = '📊 全体進捗へ戻る';
+        this.btnResetFull.textContent = '全体進捗へ戻る';
       } else {
-        this.btnNextSession.textContent = '📊 全体進捗へ戻る';
+        this.btnNextSession.textContent = '全体進捗へ戻る';
         this.btnResetFull.style.display = 'none';
       }
       return;
@@ -1853,7 +1853,7 @@ class VocabSwipeApp {
         else passed.push(parseInt(widStr, 10));
       }
 
-      this.completeIcon.textContent = '🎯';
+      this.completeIcon.textContent = '';
       this.completeTitle.textContent = '暗記済み確認テスト完了！';
       this.completeDesc.innerHTML = `正解: <strong>${passed.length}</strong> 問（確認日時を更新しました）<br>間違えた <strong>${failed.length}</strong> 語は【学習中】へ戻しました。`;
 
@@ -1866,7 +1866,7 @@ class VocabSwipeApp {
         this.wrongWordsSection.style.display = 'none';
       }
 
-      this.btnNextSession.textContent = '📊 全体進捗へ戻る';
+      this.btnNextSession.textContent = '全体進捗へ戻る';
       await this.updateDashboardStats();
 
     } else if (this.currentMode === AppMode.MORNING_TEST) {
@@ -1920,12 +1920,12 @@ class VocabSwipeApp {
       // 3. ストリーク更新
       const currentStreak = await this.recordStreakSuccess();
 
-      this.completeIcon.textContent = '✅';
+      this.completeIcon.textContent = '';
       this.completeTitle.textContent = '朝のテスト完了！';
-      this.completeDesc.innerHTML = `<strong>${promotedToLearned}</strong> 語が【学習済み（3日後テスト待ち）】へ昇格！<br>⚠️ <strong>${failedIds.length}</strong> 語を本日の日中スキマ学習へ持ち越し。<br><br>🔥 <strong>連続学習ストリーク: ${currentStreak}日目達成！</strong>`;
+      this.completeDesc.innerHTML = `<strong>${promotedToLearned}</strong> 語が【学習済み（3日後テスト待ち）】へ昇格！<br><strong>${failedIds.length}</strong> 語を本日の日中スキマ学習へ持ち越し。<br><br><strong>連続学習ストリーク: ${currentStreak}日目達成！</strong>`;
       this.btnNextSession.textContent = this.deck.wordIds.length > 0
         ? `本日の日中スキマ学習（${this.deck.wordIds.length}語）を始める`
-        : '📊 全体進捗へ進む';
+        : '全体進捗へ進む';
 
       // 間違えた単語（持ち越し単語）を一覧表示
       if (failedIds.length > 0) {
@@ -1939,7 +1939,7 @@ class VocabSwipeApp {
 
       await this.updateDashboardStats();
     } else {
-      this.completeIcon.textContent = '🎉';
+      this.completeIcon.textContent = '';
       this.completeTitle.textContent = 'セッション完了！';
       this.completeDesc.innerHTML = `全単語のチェックが完了しました！<br>テンポよく反復して脳に定着させましょう。`;
     }
@@ -1955,7 +1955,7 @@ class VocabSwipeApp {
           <span class="wrong-word-text">${w.word}</span>
           <span class="wrong-word-meaning">${cleanMeaningTag(w.meaning)}</span>
         </div>
-        <button class="btn-mini-audio" title="発音を聞く">🔊</button>
+        <button class="btn-mini-audio" title="発音を聞く">再生</button>
       `;
       const audioBtn = item.querySelector('.btn-mini-audio');
       audioBtn.addEventListener('click', (e) => {
@@ -2000,7 +2000,7 @@ class VocabSwipeApp {
     this.updateTimerDisplay();
 
     if (isAuto) {
-      alert('⏰ 最初のスタートから30分が経過したため、本日の100問をリセットしました！');
+      alert('最初のスタートから30分が経過したため、本日の100問をリセットしました！');
     }
   }
 
@@ -2197,7 +2197,7 @@ class VocabSwipeApp {
           this.pocketUnlockFill.style.width = '0%';
         }
         if (this.pocketUnlockText) {
-          this.pocketUnlockText.textContent = '🔒 長押しでポケットモード解除';
+          this.pocketUnlockText.textContent = '長押しでポケットモード解除';
         }
       };
 
@@ -2213,7 +2213,7 @@ class VocabSwipeApp {
           this.pocketUnlockFill.style.width = '100%';
         }
         if (this.pocketUnlockText) {
-          this.pocketUnlockText.textContent = '🔓 そのまま押し続けて解除...';
+          this.pocketUnlockText.textContent = 'そのまま押し続けて解除...';
         }
         this.unlockHoldTimer = setTimeout(() => {
           this.unlockHoldTimer = null;
@@ -2222,7 +2222,7 @@ class VocabSwipeApp {
             this.pocketUnlockFill.style.width = '0%';
           }
           if (this.pocketUnlockText) {
-            this.pocketUnlockText.textContent = '🔒 長押しでポケットモード解除';
+            this.pocketUnlockText.textContent = '長押しでポケットモード解除';
           }
           this.exitPocketMode();
         }, HOLD_MS);
@@ -2454,7 +2454,7 @@ class VocabSwipeApp {
             if (this.vibrateTestStatus) {
               this.vibrateTestStatus.style.display = 'block';
               this.vibrateTestStatus.style.color = '#f87171';
-              this.vibrateTestStatus.textContent = '❌ 非対応端末です（iPhone / iOSのブラウザはOS仕様によりバイブ非対応です）';
+              this.vibrateTestStatus.textContent = '非対応端末です（iPhone / iOSのブラウザはOS仕様によりバイブ非対応です）';
             }
             return;
           }
@@ -2463,10 +2463,10 @@ class VocabSwipeApp {
             this.vibrateTestStatus.style.display = 'block';
             if (ok) {
               this.vibrateTestStatus.style.color = '#34d399';
-              this.vibrateTestStatus.textContent = '✅ 振動命令を送信しました！震えない場合はスマホ設定の「タッチ操作時のバイブ」や省電力モードをご確認ください。';
+              this.vibrateTestStatus.textContent = '振動命令を送信しました！震えない場合はスマホ設定の「タッチ操作時のバイブ」や省電力モードをご確認ください。';
             } else {
               this.vibrateTestStatus.style.color = '#fbbf24';
-              this.vibrateTestStatus.textContent = '⚠️ ブラウザにブロックされました。画面タップ後にもう一度お試しください。';
+              this.vibrateTestStatus.textContent = 'ブラウザにブロックされました。画面タップ後にもう一度お試しください。';
             }
           }
         });
@@ -2878,17 +2878,17 @@ class VocabSwipeApp {
 
     if (existing) {
       const statusLabelMap = {
-        mastered: '👑 暗記済み',
+        mastered: '暗記済み',
         learned: '学習済み',
         weekly_pending: '学習済み',
-        learning: '🔥 学習中',
-        unseen: '💤 未着手',
-        new: '💤 未着手'
+        learning: '学習中',
+        unseen: '未着手',
+        new: '未着手'
       };
       const curLabel = statusLabelMap[existing.status] || '未着手';
       const shouldReset = confirm(
         `「${existing.word}」（${cleanMeaningTag(existing.meaning)}）はすでに登録されています（現在: ${curLabel}）。\n\n` +
-        `【🔥 学習中】に戻して本日の学習デッキに組み込みますか？`
+        `【学習中】に戻して本日の学習デッキに組み込みますか？`
       );
       if (!shouldReset) return;
 
@@ -2906,7 +2906,7 @@ class VocabSwipeApp {
       }
 
       await this.refreshAfterWordMutation(existing.id);
-      this.showAddWordFeedback(`🔄 「${existing.word}」を【学習中】に戻してデッキに追加しました！`);
+      this.showAddWordFeedback(`「${existing.word}」を【学習中】に戻してデッキに追加しました！`);
       this.clearAddWordInputs();
       return;
     }
@@ -2934,7 +2934,7 @@ class VocabSwipeApp {
     await db.setState('carryover_ids', carryovers);
 
     await this.refreshAfterWordMutation(newWord.id);
-    this.showAddWordFeedback(`✅ 「${newWord.word}」を追加しました！（続けて入力できます）`);
+    this.showAddWordFeedback(`「${newWord.word}」を追加しました！（続けて入力できます）`);
     this.clearAddWordInputs();
     await this.renderRecentCustomWords();
   }
@@ -3037,7 +3037,7 @@ class VocabSwipeApp {
         await this.updateDashboardStats();
         this.updateModeUI();
         this.showCurrentWord(false);
-        this.showAddWordFeedback(`🗑️ 「${w.word}」を削除しました。`);
+        this.showAddWordFeedback(`「${w.word}」を削除しました。`);
       });
       this.recentCustomList.appendChild(row);
     });
