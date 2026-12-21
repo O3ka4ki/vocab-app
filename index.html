@@ -6,7 +6,7 @@
   <title>VocabSwipe - 100単語スワイプ学習</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#090d16">
-  <link rel="stylesheet" href="css/style.css?v=75">
+  <link rel="stylesheet" href="css/style.css?v=76">
 </head>
 <body>
 
@@ -490,8 +490,16 @@
           <input type="text" class="form-input" id="input-edit-word" required>
         </div>
         <div class="form-field">
+          <label class="form-label" for="input-edit-read-en">英語の読み方（任意・空欄なら元音声）</label>
+          <input type="text" class="form-input" id="input-edit-read-en" placeholder="例: take something up on">
+        </div>
+        <div class="form-field">
           <label class="form-label" for="input-edit-meaning">意味（日本語） <span class="required-badge">必須</span></label>
           <input type="text" class="form-input" id="input-edit-meaning" required>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="input-edit-read-ja">日本語の読み方・ふりがな（任意・空欄なら元音声）</label>
+          <input type="text" class="form-input" id="input-edit-read-ja" placeholder="例: ふとうにつける">
         </div>
         <div class="form-field">
           <label class="form-label" for="input-edit-phonetic">発音記号（任意）</label>
@@ -501,16 +509,26 @@
           <label class="form-label" for="input-edit-example">例文・メモ（任意）</label>
           <input type="text" class="form-input" id="input-edit-example" placeholder="例文や覚え方メモ">
         </div>
-        <label class="form-check-row" for="input-edit-use-tts">
-          <input type="checkbox" id="input-edit-use-tts">
-          <span>編集後の文字で読み上げる（標準TTS・音量ブースト非対応）</span>
-        </label>
+        <div class="form-check-grid">
+          <label class="form-check-row" for="input-edit-tts-en">
+            <input type="checkbox" id="input-edit-tts-en">
+            <span>英語を標準TTSで読む</span>
+          </label>
+          <label class="form-check-row" for="input-edit-tts-ja">
+            <input type="checkbox" id="input-edit-tts-ja">
+            <span>日本語を標準TTSで読む</span>
+          </label>
+        </div>
+        <div class="audio-test-row">
+          <button type="button" class="btn-action-secondary" id="btn-edit-preview-en">英語を試聴</button>
+          <button type="button" class="btn-action-secondary" id="btn-edit-preview-ja">日本語を試聴</button>
+        </div>
         <button type="submit" class="btn-action" id="btn-submit-edit-word">変更を保存する</button>
       </form>
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=75"></script>
+  <script type="module" src="js/app.js?v=76"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let refreshing = false;
@@ -521,7 +539,7 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=75').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=76').then((reg) => {
           reg.update();
         }).catch(() => {});
       });

@@ -1893,14 +1893,20 @@ body.pocket-mode .card-edit-btn {
   display: none;
 }
 
+.form-check-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
 .form-check-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 0.78rem;
+  gap: 6px;
+  font-size: 0.76rem;
   color: #94a3b8;
   cursor: pointer;
-  padding: 2px 2px 4px;
+  padding: 4px 2px;
 }
 
 .form-check-row input[type="checkbox"] {
@@ -1908,4 +1914,9 @@ body.pocket-mode .card-edit-btn {
   height: 16px;
   accent-color: #6366f1;
   flex-shrink: 0;
+}
+
+#edit-word-modal .add-word-sheet {
+  max-height: 88dvh;
+  overflow-y: auto;
 }

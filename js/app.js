@@ -173,10 +173,15 @@ class VocabSwipeApp {
     this.editWordModalCloseBtn = document.getElementById('edit-word-modal-close-btn');
     this.editWordForm = document.getElementById('edit-word-form');
     this.inputEditWord = document.getElementById('input-edit-word');
+    this.inputEditReadEn = document.getElementById('input-edit-read-en');
     this.inputEditMeaning = document.getElementById('input-edit-meaning');
+    this.inputEditReadJa = document.getElementById('input-edit-read-ja');
     this.inputEditPhonetic = document.getElementById('input-edit-phonetic');
     this.inputEditExample = document.getElementById('input-edit-example');
-    this.inputEditUseTts = document.getElementById('input-edit-use-tts');
+    this.inputEditTtsEn = document.getElementById('input-edit-tts-en');
+    this.inputEditTtsJa = document.getElementById('input-edit-tts-ja');
+    this.btnEditPreviewEn = document.getElementById('btn-edit-preview-en');
+    this.btnEditPreviewJa = document.getElementById('btn-edit-preview-ja');
     this.btnFail = document.getElementById('btn-fail');
     this.btnPass = document.getElementById('btn-pass');
     this.btnFlip = document.getElementById('btn-flip');
@@ -739,10 +744,20 @@ class VocabSwipeApp {
     return Math.max(1, Math.min(safeMax, Number(defaultLimit) || safeMax));
   }
 
+  getSpeakTextEn(item) {
+    if (!item) return '';
+    return (item.readEn && item.readEn.trim()) ? item.readEn.trim() : (item.word || '');
+  }
+
+  getSpeakTextJa(item) {
+    if (!item) return '';
+    return (item.readJa && item.readJa.trim()) ? item.readJa.trim() : (item.meaning || '');
+  }
+
   getAudioId(item, lang = 'en') {
     if (!item) return null;
-    if (lang === 'en' && item.useEditedTtsEn) return null;
-    if (lang === 'ja' && item.useEditedTtsJa) return null;
+    if (lang === 'en' && (item.useEditedTtsEn || (item.readEn && item.readEn.trim()))) return null;
+    if (lang === 'ja' && (item.useEditedTtsJa || (item.readJa && item.readJa.trim()))) return null;
     return item.id || null;
   }
 
@@ -1043,7 +1058,7 @@ class VocabSwipeApp {
       this.speedPhaseLabel.textContent = '英語再生中...（分かれば即右スワイプ）';
     }
 
-    speechService.speakEnglish(item.word, false, this.getAudioId(item, 'en'), () => {
+    speechService.speakEnglish(this.getSpeakTextEn(item), false, this.getAudioId(item, 'en'), () => {
       if (token !== this.speedToken || this.currentMode !== AppMode.SPEED_TEST || this.isSpeedPaused) return;
       this.startSpeedThinkCountdown();
     });
@@ -1086,8 +1101,8 @@ class VocabSwipeApp {
       this.speedPhaseLabel.textContent = '日本語再生中...（スワイプで判定）';
     }
 
-    if (item && item.meaning) {
-      speechService.speakJapanese(item.meaning, false, this.getAudioId(item, 'ja'), () => {
+    if (item && (item.readJa || item.meaning)) {
+      speechService.speakJapanese(this.getSpeakTextJa(item), false, this.getAudioId(item, 'ja'), () => {
         if (token !== this.speedToken || this.currentMode !== AppMode.SPEED_TEST || this.isSpeedPaused) return;
         this.startSpeedJudgeCountdown();
       });
@@ -1379,11 +1394,11 @@ class VocabSwipeApp {
     if (this.currentMode === AppMode.SPEED_TEST) {
       if (!this.isSpeedPaused) {
         this.startSpeedCardCycle(item);
-      } else if (autoSpeak && item && item.word) {
-        speechService.speakEnglish(item.word, false, this.getAudioId(item, 'en'));
+      } else if (autoSpeak && item && (item.readEn || item.word)) {
+        speechService.speakEnglish(this.getSpeakTextEn(item), false, this.getAudioId(item, 'en'));
       }
-    } else if (autoSpeak && item && item.word) {
-      speechService.speakEnglish(item.word, false, this.getAudioId(item, 'en'));
+    } else if (autoSpeak && item && (item.readEn || item.word)) {
+      speechService.speakEnglish(this.getSpeakTextEn(item), false, this.getAudioId(item, 'en'));
     }
   }
 
@@ -1399,13 +1414,13 @@ class VocabSwipeApp {
     const item = this.queue[this.currentIndex];
     if (this.isRevealed) {
       // めくった瞬間（英語面→日本語面）に日本語の意味を発話
-      if (item && item.meaning) {
-        speechService.speakJapanese(item.meaning, false, this.getAudioId(item, 'ja'));
+      if (item && (item.readJa || item.meaning)) {
+        speechService.speakJapanese(this.getSpeakTextJa(item), false, this.getAudioId(item, 'ja'));
       }
     } else {
       // 英語の面に戻したときにも英語音声を再生
-      if (item && item.word) {
-        speechService.speakEnglish(item.word, false, this.getAudioId(item, 'en'));
+      if (item && (item.readEn || item.word)) {
+        speechService.speakEnglish(this.getSpeakTextEn(item), false, this.getAudioId(item, 'en'));
       }
     }
 
@@ -1961,7 +1976,7 @@ class VocabSwipeApp {
       const audioBtn = item.querySelector('.btn-mini-audio');
       audioBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        speechService.speakEnglish(w.word, true, w.id);
+        speechService.speakEnglish(this.getSpeakTextEn(w), true, this.getAudioId(w, 'en'));
       });
       this.wrongWordsList.appendChild(item);
     });
@@ -2329,6 +2344,40 @@ class VocabSwipeApp {
         this.handleSaveEditedWord();
       });
     }
+    if (this.inputEditReadEn && this.inputEditTtsEn) {
+      this.inputEditReadEn.addEventListener('input', () => {
+        this.inputEditTtsEn.checked = this.inputEditReadEn.value.trim().length > 0;
+      });
+    }
+    if (this.inputEditReadJa && this.inputEditTtsJa) {
+      this.inputEditReadJa.addEventListener('input', () => {
+        this.inputEditTtsJa.checked = this.inputEditReadJa.value.trim().length > 0;
+      });
+    }
+    if (this.btnEditPreviewEn) {
+      this.btnEditPreviewEn.addEventListener('click', () => {
+        const item = this.queue && this.queue[this.currentIndex];
+        const readEn = (this.inputEditReadEn ? this.inputEditReadEn.value : '').trim();
+        const word = (this.inputEditWord ? this.inputEditWord.value : '').trim();
+        const useTts = Boolean(readEn || (this.inputEditTtsEn && this.inputEditTtsEn.checked));
+        const text = readEn || word;
+        if (text) {
+          speechService.speakEnglish(text, true, useTts ? null : (item ? item.id : null));
+        }
+      });
+    }
+    if (this.btnEditPreviewJa) {
+      this.btnEditPreviewJa.addEventListener('click', () => {
+        const item = this.queue && this.queue[this.currentIndex];
+        const readJa = (this.inputEditReadJa ? this.inputEditReadJa.value : '').trim();
+        const meaning = (this.inputEditMeaning ? this.inputEditMeaning.value : '').trim();
+        const useTts = Boolean(readJa || (this.inputEditTtsJa && this.inputEditTtsJa.checked));
+        const text = readJa || meaning;
+        if (text) {
+          speechService.speakJapanese(text, true, useTts ? null : (item ? item.id : null));
+        }
+      });
+    }
 
     if (this.btnFail) this.btnFail.addEventListener('click', () => this.swipe.triggerSwipe('left'));
     if (this.btnPass) this.btnPass.addEventListener('click', () => this.swipe.triggerSwipe('right'));
@@ -2352,9 +2401,9 @@ class VocabSwipeApp {
       const item = this.queue[this.currentIndex] || this.allWords[0];
       if (!item) return;
       if (lang === 'ja') {
-        speechService.speakJapanese(item.meaning, true, item.id);
+        speechService.speakJapanese(this.getSpeakTextJa(item), true, this.getAudioId(item, 'ja'));
       } else {
-        speechService.speakEnglish(item.word, true, this.getAudioId(item, 'en'));
+        speechService.speakEnglish(this.getSpeakTextEn(item), true, this.getAudioId(item, 'en'));
       }
     };
 
@@ -2480,7 +2529,7 @@ class VocabSwipeApp {
       if (!item) return;
 
       // 手動でタップした場合は設定に関わらず英語音声を強制再生
-      speechService.speakEnglish(item.word, true, this.getAudioId(item, 'en'));
+      speechService.speakEnglish(this.getSpeakTextEn(item), true, this.getAudioId(item, 'en'));
     });
 
     window.addEventListener('keydown', (e) => {
@@ -2816,11 +2865,16 @@ class VocabSwipeApp {
     }
 
     if (this.inputEditWord) this.inputEditWord.value = item.word || '';
+    if (this.inputEditReadEn) this.inputEditReadEn.value = item.readEn || '';
     if (this.inputEditMeaning) this.inputEditMeaning.value = item.meaning || '';
+    if (this.inputEditReadJa) this.inputEditReadJa.value = item.readJa || '';
     if (this.inputEditPhonetic) this.inputEditPhonetic.value = item.phonetic || '';
     if (this.inputEditExample) this.inputEditExample.value = item.example || '';
-    if (this.inputEditUseTts) {
-      this.inputEditUseTts.checked = Boolean(item.useEditedTtsEn || item.useEditedTtsJa);
+    if (this.inputEditTtsEn) {
+      this.inputEditTtsEn.checked = Boolean(item.useEditedTtsEn || (item.readEn && item.readEn.trim()));
+    }
+    if (this.inputEditTtsJa) {
+      this.inputEditTtsJa.checked = Boolean(item.useEditedTtsJa || (item.readJa && item.readJa.trim()));
     }
 
     this.editWordModal.classList.add('open');
@@ -2835,19 +2889,24 @@ class VocabSwipeApp {
     if (!item) return;
 
     const newWord = (this.inputEditWord ? this.inputEditWord.value : '').trim();
+    const newReadEn = (this.inputEditReadEn ? this.inputEditReadEn.value : '').trim();
     const newMeaning = (this.inputEditMeaning ? this.inputEditMeaning.value : '').trim();
+    const newReadJa = (this.inputEditReadJa ? this.inputEditReadJa.value : '').trim();
     const newPhonetic = (this.inputEditPhonetic ? this.inputEditPhonetic.value : '').trim();
     const newExample = (this.inputEditExample ? this.inputEditExample.value : '').trim();
-    const useTts = Boolean(this.inputEditUseTts && this.inputEditUseTts.checked);
+    const useTtsEn = Boolean(newReadEn || (this.inputEditTtsEn && this.inputEditTtsEn.checked));
+    const useTtsJa = Boolean(newReadJa || (this.inputEditTtsJa && this.inputEditTtsJa.checked));
 
     if (!newWord || !newMeaning) return;
 
     item.word = newWord;
+    item.readEn = newReadEn;
     item.meaning = newMeaning;
+    item.readJa = newReadJa;
     item.phonetic = newPhonetic;
     item.example = newExample;
-    item.useEditedTtsEn = useTts;
-    item.useEditedTtsJa = useTts;
+    item.useEditedTtsEn = useTtsEn;
+    item.useEditedTtsJa = useTtsJa;
     item.editedEn = false;
     item.editedJa = false;
     item.updatedAt = Date.now();
