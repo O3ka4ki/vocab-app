@@ -7,6 +7,18 @@
 
 const LEGACY_BOOST_MAP = { 1: 1.2, 2: 2.5, 3: 4.5, 4: 7.0 };
 
+// PC側でMicrosoft音声を再生成・差し替えしたファイルのキャッシュバスト版数
+const AUDIO_OVERRIDE_VERSIONS = {
+  ja_614: 2,
+  ja_1140: 2,
+  ja_1215: 2,
+  ja_1233: 2,
+  ja_1234: 2,
+  en_1246: 2,
+  ja_1246: 2,
+  en_1251: 2
+};
+
 class SpeechService {
   constructor() {
     this.synth = window.speechSynthesis;
@@ -283,7 +295,8 @@ class SpeechService {
   }
 
   getAudioUrl(langPrefix, wordId) {
-    return `./audio/${langPrefix}/${wordId}.mp3`;
+    const ov = AUDIO_OVERRIDE_VERSIONS[`${langPrefix}_${wordId}`];
+    return ov ? `./audio/${langPrefix}/${wordId}.mp3?v=${ov}` : `./audio/${langPrefix}/${wordId}.mp3`;
   }
 
   cacheRawArrayBuffer(key, arrayBuf) {

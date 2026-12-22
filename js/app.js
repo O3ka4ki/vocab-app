@@ -6,6 +6,7 @@ import { parseCSV, cleanMeaningTag } from './importer.js';
 
 const DATA_VERSION = 22;
 const MERGED_PACK_VERSION = 2; // 1: 金の熟語 351語, 2: TOEIC単語世界一(1〜4) 108語 非破壊追加パック
+const AUDIO_SYNC_VERSION = 1;  // 1: 2026-12-22 編集7語のMicrosoft音声MP3反映
 const BUILTIN_WORD_MAX_ID = 1643;
 
 function escapeHTML(str) {
@@ -462,11 +463,18 @@ class VocabSwipeApp {
         await db.setState('data_version', DATA_VERSION);
         await db.setState('merged_pack_version', MERGED_PACK_VERSION);
       } else {
-        // 既存の学習履歴を一切消さずに、追加パック（金の熟語351語）だけを非破壊マージ
+        // 既存の学習履歴を一切消さずに、追加パックだけを非破壊マージ
         const savedPackVer = await db.getState('merged_pack_version', 0);
         if (savedPackVer < MERGED_PACK_VERSION) {
           await this.mergeNewBuiltinWords();
           await db.setState('merged_pack_version', MERGED_PACK_VERSION);
+        }
+
+        // PC側でMicrosoft音声MP3へ焼き込み済みの編集単語を非破壊同期（学習履歴は一切維持）
+        const savedAudioSyncVer = await db.getState('audio_sync_version', 0);
+        if (savedAudioSyncVer < AUDIO_SYNC_VERSION) {
+          await this.syncBakedAudioOverrides();
+          await db.setState('audio_sync_version', AUDIO_SYNC_VERSION);
         }
       }
     }
@@ -2657,6 +2665,42 @@ class VocabSwipeApp {
       this.allWords = wordsWithStatus;
     } catch (e) {
       console.log('Sample load skipped:', e);
+    }
+  }
+
+  /**
+   * PC側でMicrosoft音声MP3を再生成した編集単語のフラグ・表記を非破壊同期
+   */
+  async syncBakedAudioOverrides() {
+    const overrides = {
+      614: {},
+      1140: {},
+      1215: { meaning: '電話をする' },
+      1233: { meaning: '(電源を)オフにする、(水を)止める、(電気を)消す' },
+      1234: { meaning: '(電源を)オンにする、(水を)出す、(電気を)点ける' },
+      1246: { word: 'on X basis', meaning: 'Xごとに、Xベースで' },
+      1251: { word: 'in a line' }
+    };
+
+    const existing = await db.getAllWords();
+    const toUpdate = [];
+    for (const w of existing) {
+      const patch = overrides[w.id];
+      if (!patch) continue;
+      if (patch.word) w.word = patch.word;
+      if (patch.meaning) w.meaning = patch.meaning;
+      w.readEn = '';
+      w.readJa = '';
+      w.useEditedTtsEn = false;
+      w.useEditedTtsJa = false;
+      w.editedEn = false;
+      w.editedJa = false;
+      toUpdate.push(w);
+    }
+
+    if (toUpdate.length > 0) {
+      await db.saveWordsBulk(toUpdate);
+      this.allWords = await db.getAllWords();
     }
   }
 
