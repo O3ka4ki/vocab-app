@@ -318,7 +318,7 @@ class SpeechService {
     if (this.rawArrayBufferCache.has(key)) {
       try {
         const raw = this.rawArrayBufferCache.get(key);
-        const decoded = await ctx.decodeAudioData(raw.slice(0));
+        const decoded = this.trimSilence(ctx, await ctx.decodeAudioData(raw.slice(0)));
         this.cacheDecodedBuffer(key, decoded);
         return decoded;
       } catch (e) {
@@ -375,7 +375,7 @@ class SpeechService {
     if (this.rawArrayBufferCache.has(key)) {
       try {
         const raw = this.rawArrayBufferCache.get(key);
-        const decoded = await ctx.decodeAudioData(raw.slice(0));
+        const decoded = this.trimSilence(ctx, await ctx.decodeAudioData(raw.slice(0)));
         this.cacheDecodedBuffer(key, decoded);
         return decoded;
       } catch (e) {
@@ -410,7 +410,7 @@ class SpeechService {
               this.cacheRawArrayBuffer(key, arrayBuf);
               const activeCtx = this.initAudioEngine();
               if (!activeCtx) return null;
-              const decoded = await activeCtx.decodeAudioData(arrayBuf.slice(0));
+              const decoded = this.trimSilence(activeCtx, await activeCtx.decodeAudioData(arrayBuf.slice(0)));
               this.cacheDecodedBuffer(key, decoded);
               return decoded;
             }
@@ -488,7 +488,7 @@ class SpeechService {
         this.cacheRawArrayBuffer(key, arrayBuf);
         const activeCtx = this.initAudioEngine();
         if (!activeCtx) return null;
-        const decoded = await activeCtx.decodeAudioData(arrayBuf.slice(0));
+        const decoded = this.trimSilence(activeCtx, await activeCtx.decodeAudioData(arrayBuf.slice(0)));
         this.cacheDecodedBuffer(key, decoded);
         return decoded;
       } catch (e) {
@@ -500,6 +500,52 @@ class SpeechService {
 
     this.pendingFetches.set(key, promise);
     return promise;
+  }
+
+  /**
+   * 動的TTS音声の先頭・末尾の余分な無音をカットしてテンポを揃える
+   */
+  trimSilence(ctx, buffer, threshold = 0.008) {
+    if (!ctx || !buffer || buffer.length < 256) return buffer;
+    try {
+      const channels = buffer.numberOfChannels;
+      const len = buffer.length;
+      const sr = buffer.sampleRate;
+      let start = len;
+      let end = 0;
+
+      for (let c = 0; c < channels; c++) {
+        const data = buffer.getChannelData(c);
+        for (let i = 0; i < len; i++) {
+          if (Math.abs(data[i]) >= threshold) {
+            if (i < start) start = i;
+            break;
+          }
+        }
+        for (let i = len - 1; i >= 0; i--) {
+          if (Math.abs(data[i]) >= threshold) {
+            if (i > end) end = i;
+            break;
+          }
+        }
+      }
+
+      if (start >= end) return buffer;
+      const padStart = Math.floor(sr * 0.015);
+      const padEnd = Math.floor(sr * 0.03);
+      const cutStart = Math.max(0, start - padStart);
+      const cutEnd = Math.min(len, end + padEnd);
+      const newLen = cutEnd - cutStart;
+      if (newLen <= 256 || newLen >= len - Math.floor(sr * 0.03)) return buffer;
+
+      const trimmed = ctx.createBuffer(channels, newLen, sr);
+      for (let c = 0; c < channels; c++) {
+        trimmed.copyToChannel(buffer.getChannelData(c).subarray(cutStart, cutEnd), c);
+      }
+      return trimmed;
+    } catch (e) {
+      return buffer;
+    }
   }
 
   prefetchDynamicText(langPrefix, text) {
@@ -515,7 +561,7 @@ class SpeechService {
     if (this.soundJa) this.loadAudioBuffer('ja', wordId);
   }
 
-  async playDecodedBuffer(buffer, langPrefix, reqId, fireComplete) {
+  async playDecodedBuffer(buffer, langPrefix, reqId, fireComplete, isDynamic = false) {
     if (!buffer || !this.audioCtx || !this.preGainNode) return false;
     try {
       if (this.audioCtx.state === 'suspended') {
@@ -527,7 +573,8 @@ class SpeechService {
 
       const source = this.audioCtx.createBufferSource();
       source.buffer = buffer;
-      source.playbackRate.value = this.playbackRate;
+      const dynamicScale = isDynamic ? (langPrefix === 'ja' ? 1.22 : 1.16) : 1.0;
+      source.playbackRate.value = Math.min(2.0, this.playbackRate * dynamicScale);
       source.connect(this.preGainNode);
       source.onended = () => {
         if (this.currentSource === source) {
@@ -565,14 +612,14 @@ class SpeechService {
     if (wordId && wordId <= 1643) {
       const buffer = await this.loadAudioBuffer(langPrefix, wordId);
       if (reqId !== this.playRequestId) return;
-      if (await this.playDecodedBuffer(buffer, langPrefix, reqId, fireComplete)) {
+      if (await this.playDecodedBuffer(buffer, langPrefix, reqId, fireComplete, false)) {
         return;
       }
     } else if (fallbackText) {
-      // 2. 編集した読み方やカスタム単語: 動的MP3取得 → Web Audio API 大音量ブースト再生
+      // 2. 編集した読み方やカスタム単語: 動的MP3取得 → Web Audio API 大音量ブースト＋テンポ補正再生
       const dynBuffer = await this.loadDynamicAudioBuffer(langPrefix, fallbackText);
       if (reqId !== this.playRequestId) return;
-      if (await this.playDecodedBuffer(dynBuffer, langPrefix, reqId, fireComplete)) {
+      if (await this.playDecodedBuffer(dynBuffer, langPrefix, reqId, fireComplete, true)) {
         return;
       }
     }
