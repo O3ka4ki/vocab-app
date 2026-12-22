@@ -61,10 +61,12 @@ class SpeechService {
     this.masterGainNode = null;
     this.currentSource = null;
 
-    // メモリ内 AudioBuffer キャッシュ (最大100件 LRU)
+    // メモリ内 AudioBuffer / Raw ArrayBuffer キャッシュ (最大100件 LRU)
     this.bufferCache = new Map();
+    this.rawArrayBufferCache = new Map();
     this.pendingFetches = new Map();
     this.playRequestId = 0;
+    this.needsAudioReset = false;
 
     this.currentUtterance = null;
     this.isUnlocked = false;
@@ -257,8 +259,47 @@ class SpeechService {
     return this.soundJa;
   }
 
+  markNeedsReset() {
+    this.needsAudioReset = true;
+  }
+
+  async resetAudioEngine() {
+    this.needsAudioReset = false;
+    this.stopCurrentAudio();
+    this.bufferCache.clear();
+    if (this.audioCtx) {
+      const oldCtx = this.audioCtx;
+      this.audioCtx = null;
+      this.preGainNode = null;
+      this.highpassNode = null;
+      this.presenceNode = null;
+      this.compressorNode = null;
+      this.masterGainNode = null;
+      try {
+        await oldCtx.close();
+      } catch (e) {}
+    }
+    return this.initAudioEngine();
+  }
+
   getAudioUrl(langPrefix, wordId) {
     return `./audio/${langPrefix}/${wordId}.mp3`;
+  }
+
+  cacheRawArrayBuffer(key, arrayBuf) {
+    this.rawArrayBufferCache.set(key, arrayBuf);
+    if (this.rawArrayBufferCache.size > 120) {
+      const oldestKey = this.rawArrayBufferCache.keys().next().value;
+      this.rawArrayBufferCache.delete(oldestKey);
+    }
+  }
+
+  cacheDecodedBuffer(key, decoded) {
+    this.bufferCache.set(key, decoded);
+    if (this.bufferCache.size > 100) {
+      const oldestKey = this.bufferCache.keys().next().value;
+      this.bufferCache.delete(oldestKey);
+    }
   }
 
   async loadAudioBuffer(langPrefix, wordId) {
@@ -271,24 +312,157 @@ class SpeechService {
       return buf;
     }
 
+    const ctx = this.initAudioEngine();
+    if (!ctx) return null;
+
+    if (this.rawArrayBufferCache.has(key)) {
+      try {
+        const raw = this.rawArrayBufferCache.get(key);
+        const decoded = await ctx.decodeAudioData(raw.slice(0));
+        this.cacheDecodedBuffer(key, decoded);
+        return decoded;
+      } catch (e) {
+        this.rawArrayBufferCache.delete(key);
+      }
+    }
+
     if (this.pendingFetches.has(key)) {
       return this.pendingFetches.get(key);
     }
-
-    const ctx = this.initAudioEngine();
-    if (!ctx) return null;
 
     const promise = (async () => {
       try {
         const resp = await fetch(this.getAudioUrl(langPrefix, wordId));
         if (!resp.ok) return null;
         const arrayBuf = await resp.arrayBuffer();
-        const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
-        this.bufferCache.set(key, decoded);
-        if (this.bufferCache.size > 100) {
-          const oldestKey = this.bufferCache.keys().next().value;
-          this.bufferCache.delete(oldestKey);
+        this.cacheRawArrayBuffer(key, arrayBuf);
+        const activeCtx = this.initAudioEngine();
+        if (!activeCtx) return null;
+        const decoded = await activeCtx.decodeAudioData(arrayBuf.slice(0));
+        this.cacheDecodedBuffer(key, decoded);
+        return decoded;
+      } catch (e) {
+        return null;
+      } finally {
+        this.pendingFetches.delete(key);
+      }
+    })();
+
+    this.pendingFetches.set(key, promise);
+    return promise;
+  }
+
+  /**
+   * 編集後の読み方やカスタム単語用の動的MP3取得（Web Audio API 大音量ブースト再生用）
+   * - 日本語: VOICEVOX API (ACAO: *) からMP3取得 → Cache API & メモリに保存
+   * - 英語(単一語): Free Dictionary API (ACAO: *) からネイティブMP3取得
+   */
+  async loadDynamicAudioBuffer(langPrefix, text) {
+    const clean = (text || '').trim();
+    if (!clean) return null;
+    const key = `dyn_${langPrefix}_${clean.toLowerCase()}`;
+
+    if (this.bufferCache.has(key)) {
+      const buf = this.bufferCache.get(key);
+      this.bufferCache.delete(key);
+      this.bufferCache.set(key, buf);
+      return buf;
+    }
+
+    const ctx = this.initAudioEngine();
+    if (!ctx) return null;
+
+    if (this.rawArrayBufferCache.has(key)) {
+      try {
+        const raw = this.rawArrayBufferCache.get(key);
+        const decoded = await ctx.decodeAudioData(raw.slice(0));
+        this.cacheDecodedBuffer(key, decoded);
+        return decoded;
+      } catch (e) {
+        this.rawArrayBufferCache.delete(key);
+      }
+    }
+
+    const cacheKeyUrl = `https://vocab-dyn-audio.local/${langPrefix}/${encodeURIComponent(clean.toLowerCase())}`;
+    if (this.pendingFetches.has(key)) {
+      return this.pendingFetches.get(key);
+    }
+
+    const fetchWithTimeout = async (url, timeoutMs = 2800) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetch(url, { signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    const promise = (async () => {
+      try {
+        // 1. まずローカルの Cache API を確認（2回目以降は完全0ms＆オフライン再生）
+        if ('caches' in window) {
+          try {
+            const cache = await caches.open('vocab-audio-v1');
+            const cachedResp = await cache.match(cacheKeyUrl);
+            if (cachedResp) {
+              const arrayBuf = await cachedResp.arrayBuffer();
+              this.cacheRawArrayBuffer(key, arrayBuf);
+              const activeCtx = this.initAudioEngine();
+              if (!activeCtx) return null;
+              const decoded = await activeCtx.decodeAudioData(arrayBuf.slice(0));
+              this.cacheDecodedBuffer(key, decoded);
+              return decoded;
+            }
+          } catch (e) {}
         }
+
+        let mp3Url = null;
+        if (langPrefix === 'ja') {
+          const apiUrl = `https://api.tts.quest/v3/voicevox/synthesis?text=${encodeURIComponent(clean)}&speaker=8`;
+          const metaResp = await fetchWithTimeout(apiUrl, 2800);
+          if (metaResp.ok) {
+            const meta = await metaResp.json();
+            mp3Url = (meta && meta.success) ? (meta.mp3StreamingUrl || meta.mp3DownloadUrl) : null;
+          }
+        } else if (langPrefix === 'en' && /^[a-zA-Z'-]+$/.test(clean)) {
+          const dictUrl = `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(clean.toLowerCase())}`;
+          const dictResp = await fetchWithTimeout(dictUrl, 2200);
+          if (dictResp.ok) {
+            const entries = await dictResp.json();
+            if (Array.isArray(entries)) {
+              for (const ent of entries) {
+                for (const ph of (ent.phonetics || [])) {
+                  if (ph && ph.audio && ph.audio.startsWith('http')) {
+                    mp3Url = ph.audio;
+                    break;
+                  }
+                }
+                if (mp3Url) break;
+              }
+            }
+          }
+        }
+
+        if (!mp3Url) return null;
+
+        const audioResp = await fetchWithTimeout(mp3Url, 3200);
+        if (!audioResp.ok) return null;
+        const arrayBuf = await audioResp.arrayBuffer();
+        if (!arrayBuf || arrayBuf.byteLength < 200) return null;
+
+        if ('caches' in window) {
+          try {
+            const cache = await caches.open('vocab-audio-v1');
+            await cache.put(cacheKeyUrl, new Response(arrayBuf.slice(0), { headers: { 'Content-Type': 'audio/mpeg' } }));
+          } catch (e) {}
+        }
+
+        this.cacheRawArrayBuffer(key, arrayBuf);
+        const activeCtx = this.initAudioEngine();
+        if (!activeCtx) return null;
+        const decoded = await activeCtx.decodeAudioData(arrayBuf.slice(0));
+        this.cacheDecodedBuffer(key, decoded);
         return decoded;
       } catch (e) {
         return null;
@@ -307,10 +481,43 @@ class SpeechService {
     if (this.soundJa) this.loadAudioBuffer('ja', wordId);
   }
 
+  async playDecodedBuffer(buffer, langPrefix, reqId, fireComplete) {
+    if (!buffer || !this.audioCtx || !this.preGainNode) return false;
+    try {
+      if (this.audioCtx.state === 'suspended') {
+        await this.audioCtx.resume();
+      }
+      if (reqId !== this.playRequestId) return true;
+
+      this.applyBoostParams(langPrefix);
+
+      const source = this.audioCtx.createBufferSource();
+      source.buffer = buffer;
+      source.playbackRate.value = this.playbackRate;
+      source.connect(this.preGainNode);
+      source.onended = () => {
+        if (this.currentSource === source) {
+          this.currentSource = null;
+        }
+        fireComplete();
+      };
+      this.currentSource = source;
+      source.start(0);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   async playBoostedAudio(langPrefix, wordId, fallbackText, fallbackLang, onComplete = null) {
     const reqId = ++this.playRequestId;
     this.unlock();
     this.stopCurrentAudio();
+
+    if (this.needsAudioReset) {
+      await this.resetAudioEngine();
+      if (reqId !== this.playRequestId) return;
+    }
 
     const fireComplete = () => {
       if (onComplete && reqId === this.playRequestId) {
@@ -320,41 +527,24 @@ class SpeechService {
       }
     };
 
-    // 事前生成MP3は id 1〜1643 のみ。ユーザー追加単語(1644以降)は404待ちを省いて即TTS再生
+    // 1. 事前生成MP3 (id 1〜1643)
     if (wordId && wordId <= 1643) {
       const buffer = await this.loadAudioBuffer(langPrefix, wordId);
       if (reqId !== this.playRequestId) return;
-
-      if (buffer && this.audioCtx && this.preGainNode) {
-        try {
-          if (this.audioCtx.state === 'suspended') {
-            await this.audioCtx.resume();
-          }
-          if (reqId !== this.playRequestId) return;
-
-          // 英語・日本語それぞれの個別バランスを反映して再生
-          this.applyBoostParams(langPrefix);
-
-          const source = this.audioCtx.createBufferSource();
-          source.buffer = buffer;
-          source.playbackRate.value = this.playbackRate;
-          source.connect(this.preGainNode);
-          source.onended = () => {
-            if (this.currentSource === source) {
-              this.currentSource = null;
-            }
-            fireComplete();
-          };
-          this.currentSource = source;
-          source.start(0);
-          return;
-        } catch (e) {
-          // 再生失敗時はフォールバックへ
-        }
+      if (await this.playDecodedBuffer(buffer, langPrefix, reqId, fireComplete)) {
+        return;
+      }
+    } else if (fallbackText) {
+      // 2. 編集した読み方やカスタム単語: 動的MP3取得 → Web Audio API 大音量ブースト再生
+      const dynBuffer = await this.loadDynamicAudioBuffer(langPrefix, fallbackText);
+      if (reqId !== this.playRequestId) return;
+      if (await this.playDecodedBuffer(dynBuffer, langPrefix, reqId, fireComplete)) {
+        return;
       }
     }
 
     if (reqId !== this.playRequestId) return;
+    this.needsAudioReset = true;
     this.speakFallbackTTS(fallbackText, fallbackLang, reqId, fireComplete);
   }
 

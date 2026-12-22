@@ -6,7 +6,7 @@
   <title>VocabSwipe - 100単語スワイプ学習</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#090d16">
-  <link rel="stylesheet" href="css/style.css?v=76">
+  <link rel="stylesheet" href="css/style.css?v=77">
 </head>
 <body>
 
@@ -528,7 +528,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=76"></script>
+  <script type="module" src="js/app.js?v=77"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let refreshing = false;
@@ -539,7 +539,7 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=76').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=77').then((reg) => {
           reg.update();
         }).catch(() => {});
       });

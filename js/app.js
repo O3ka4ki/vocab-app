@@ -2331,11 +2331,15 @@ class VocabSwipeApp {
     if (this.editWordModalCloseBtn) {
       this.editWordModalCloseBtn.addEventListener('click', () => {
         if (this.editWordModal) this.editWordModal.classList.remove('open');
+        speechService.markNeedsReset();
       });
     }
     if (this.editWordModal) {
       this.editWordModal.addEventListener('click', (e) => {
-        if (e.target === this.editWordModal) this.editWordModal.classList.remove('open');
+        if (e.target === this.editWordModal) {
+          this.editWordModal.classList.remove('open');
+          speechService.markNeedsReset();
+        }
       });
     }
     if (this.editWordForm) {
@@ -2920,6 +2924,7 @@ class VocabSwipeApp {
     }
 
     if (this.editWordModal) this.editWordModal.classList.remove('open');
+    speechService.markNeedsReset();
     const wasRevealed = this.isRevealed;
     this.showCurrentWord(false);
     if (wasRevealed) {
