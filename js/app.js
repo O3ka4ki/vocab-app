@@ -6,7 +6,7 @@ import { parseCSV, cleanMeaningTag } from './importer.js';
 
 const DATA_VERSION = 22;
 const MERGED_PACK_VERSION = 2; // 1: 金の熟語 351語, 2: TOEIC単語世界一(1〜4) 108語 非破壊追加パック
-const AUDIO_SYNC_VERSION = 1;  // 1: 2026-12-22 編集7語のMicrosoft音声MP3反映
+const AUDIO_SYNC_VERSION = 2;  // 1: 編集7語, 2: 金の熟語OCR誤字36語の表記＆Microsoft音声MP3反映
 const BUILTIN_WORD_MAX_ID = 1643;
 
 function escapeHTML(str) {
@@ -2676,10 +2676,46 @@ class VocabSwipeApp {
       614: {},
       1140: {},
       1215: { meaning: '電話をする' },
+      1226: { meaning: 'まさに〜するところだ' },
+      1232: { meaning: '忘れずに〜する' },
       1233: { meaning: '(電源を)オフにする、(水を)止める、(電気を)消す' },
       1234: { meaning: '(電源を)オンにする、(水を)出す、(電気を)点ける' },
       1246: { word: 'on X basis', meaning: 'Xごとに、Xベースで' },
-      1251: { word: 'in a line' }
+      1251: { word: 'in a line' },
+      1252: { meaning: '伝言を残す' },
+      1253: { word: 'not only X but also Y' },
+      1271: { word: 'in response to' },
+      1274: { meaning: 'どうぞ〜してください、〜していただいて結構です' },
+      1289: { meaning: '〜に尽力している、〜に特化した' },
+      1293: { word: 'ahead of schedule' },
+      1296: { meaning: '〜に適している、〜にぴったりだ' },
+      1325: { word: 'along the way' },
+      1329: { word: 'be eager to do' },
+      1336: { word: 'get in touch with' },
+      1345: { meaning: '〜のおかげで' },
+      1352: { meaning: '〜の期間中ずっと、〜の間中ずっと' },
+      1359: { word: 'on such short notice' },
+      1360: { word: 'place an emphasis on' },
+      1370: { word: 'be running low' },
+      1388: { word: 'pass on X to Y' },
+      1390: { meaning: '(PC上で情報を)引き出す、(車が)停まる' },
+      1394: { meaning: '(新しい環境等に慣れて)落ち着く、慣れる' },
+      1411: { meaning: '〜にご注目ください' },
+      1413: { meaning: '(合意等に)達する、(考え等が)浮かぶ、(総額が)〜になる' },
+      1417: { meaning: '注文を処理する、注文に応じる' },
+      1419: { meaning: '(仕事を)片付ける、終える、やり通す' },
+      1430: { word: 'make a point of doing' },
+      1436: { meaning: '(アイデアや計画等を)出す、提案する' },
+      1437: { meaning: '(電話を)〜につなぐ' },
+      1438: { meaning: 'ご安心ください' },
+      1450: { meaning: '〜を断る、(音量や温度を)下げる' },
+      1451: { meaning: '〜だと判明する、わかる' },
+      1454: { meaning: '行動方針、一連の行動' },
+      1455: { meaning: '豊富な' },
+      1470: { meaning: '完全に停止する' },
+      1520: { meaning: '〜の言葉をそのまま信じる、〜の言葉をうのみにする' },
+      1522: { meaning: 'Xを当然のことと考える、Xを当たり前だと思う' },
+      1524: { word: 'take X up on Y' }
     };
 
     const existing = await db.getAllWords();
