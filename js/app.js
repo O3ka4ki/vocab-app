@@ -178,8 +178,6 @@ class VocabSwipeApp {
     this.inputEditReadJa = document.getElementById('input-edit-read-ja');
     this.inputEditPhonetic = document.getElementById('input-edit-phonetic');
     this.inputEditExample = document.getElementById('input-edit-example');
-    this.inputEditTtsEn = document.getElementById('input-edit-tts-en');
-    this.inputEditTtsJa = document.getElementById('input-edit-tts-ja');
     this.btnEditPreviewEn = document.getElementById('btn-edit-preview-en');
     this.btnEditPreviewJa = document.getElementById('btn-edit-preview-ja');
     this.btnFail = document.getElementById('btn-fail');
@@ -2356,25 +2354,16 @@ class VocabSwipeApp {
         this.handleSaveEditedWord();
       });
     }
-    if (this.inputEditReadEn && this.inputEditTtsEn) {
-      this.inputEditReadEn.addEventListener('input', () => {
-        this.inputEditTtsEn.checked = this.inputEditReadEn.value.trim().length > 0;
-      });
-    }
-    if (this.inputEditReadJa && this.inputEditTtsJa) {
-      this.inputEditReadJa.addEventListener('input', () => {
-        this.inputEditTtsJa.checked = this.inputEditReadJa.value.trim().length > 0;
-      });
-    }
     if (this.btnEditPreviewEn) {
       this.btnEditPreviewEn.addEventListener('click', () => {
         const item = this.queue && this.queue[this.currentIndex];
         const readEn = (this.inputEditReadEn ? this.inputEditReadEn.value : '').trim();
         const word = (this.inputEditWord ? this.inputEditWord.value : '').trim();
-        const useTts = Boolean(readEn || (this.inputEditTtsEn && this.inputEditTtsEn.checked));
+        const origWord = item ? (item.word || '').trim() : '';
+        const useDynamic = Boolean(readEn || (item && item.useEditedTtsEn) || (word && word !== origWord));
         const text = readEn || word;
         if (text) {
-          speechService.speakEnglish(text, true, useTts ? null : (item ? item.id : null));
+          speechService.speakEnglish(text, true, useDynamic ? null : (item ? item.id : null));
         }
       });
     }
@@ -2383,10 +2372,11 @@ class VocabSwipeApp {
         const item = this.queue && this.queue[this.currentIndex];
         const readJa = (this.inputEditReadJa ? this.inputEditReadJa.value : '').trim();
         const meaning = (this.inputEditMeaning ? this.inputEditMeaning.value : '').trim();
-        const useTts = Boolean(readJa || (this.inputEditTtsJa && this.inputEditTtsJa.checked));
+        const origMeaning = item ? (item.meaning || '').trim() : '';
+        const useDynamic = Boolean(readJa || (item && item.useEditedTtsJa) || (meaning && meaning !== origMeaning));
         const text = readJa || meaning;
         if (text) {
-          speechService.speakJapanese(text, true, useTts ? null : (item ? item.id : null));
+          speechService.speakJapanese(text, true, useDynamic ? null : (item ? item.id : null));
         }
       });
     }
@@ -2882,12 +2872,6 @@ class VocabSwipeApp {
     if (this.inputEditReadJa) this.inputEditReadJa.value = item.readJa || '';
     if (this.inputEditPhonetic) this.inputEditPhonetic.value = item.phonetic || '';
     if (this.inputEditExample) this.inputEditExample.value = item.example || '';
-    if (this.inputEditTtsEn) {
-      this.inputEditTtsEn.checked = Boolean(item.useEditedTtsEn || (item.readEn && item.readEn.trim()));
-    }
-    if (this.inputEditTtsJa) {
-      this.inputEditTtsJa.checked = Boolean(item.useEditedTtsJa || (item.readJa && item.readJa.trim()));
-    }
 
     this.editWordModal.classList.add('open');
     if (this.inputEditWord) {
@@ -2906,10 +2890,13 @@ class VocabSwipeApp {
     const newReadJa = (this.inputEditReadJa ? this.inputEditReadJa.value : '').trim();
     const newPhonetic = (this.inputEditPhonetic ? this.inputEditPhonetic.value : '').trim();
     const newExample = (this.inputEditExample ? this.inputEditExample.value : '').trim();
-    const useTtsEn = Boolean(newReadEn || (this.inputEditTtsEn && this.inputEditTtsEn.checked));
-    const useTtsJa = Boolean(newReadJa || (this.inputEditTtsJa && this.inputEditTtsJa.checked));
 
     if (!newWord || !newMeaning) return;
+
+    const enWordChanged = newWord !== (item.word || '').trim();
+    const jaMeaningChanged = newMeaning !== (item.meaning || '').trim();
+    const useTtsEn = Boolean(newReadEn || enWordChanged || item.useEditedTtsEn);
+    const useTtsJa = Boolean(newReadJa || jaMeaningChanged || item.useEditedTtsJa);
 
     item.word = newWord;
     item.readEn = newReadEn;

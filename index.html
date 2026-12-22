@@ -6,7 +6,7 @@
   <title>VocabSwipe - 100単語スワイプ学習</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#090d16">
-  <link rel="stylesheet" href="css/style.css?v=78">
+  <link rel="stylesheet" href="css/style.css?v=79">
 </head>
 <body>
 
@@ -509,16 +509,6 @@
           <label class="form-label" for="input-edit-example">例文・メモ（任意）</label>
           <input type="text" class="form-input" id="input-edit-example" placeholder="例文や覚え方メモ">
         </div>
-        <div class="form-check-grid">
-          <label class="form-check-row" for="input-edit-tts-en">
-            <input type="checkbox" id="input-edit-tts-en">
-            <span>英語を編集後の文字で読む</span>
-          </label>
-          <label class="form-check-row" for="input-edit-tts-ja">
-            <input type="checkbox" id="input-edit-tts-ja">
-            <span>日本語を編集後の文字で読む</span>
-          </label>
-        </div>
         <div class="audio-test-row">
           <button type="button" class="btn-action-secondary" id="btn-edit-preview-en">英語を試聴</button>
           <button type="button" class="btn-action-secondary" id="btn-edit-preview-ja">日本語を試聴</button>
@@ -528,7 +518,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=78"></script>
+  <script type="module" src="js/app.js?v=79"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let refreshing = false;
@@ -539,7 +529,7 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=78').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=79').then((reg) => {
           reg.update();
         }).catch(() => {});
       });
