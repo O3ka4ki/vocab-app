@@ -417,39 +417,66 @@ class SpeechService {
           } catch (e) {}
         }
 
-        let mp3Url = null;
-        if (langPrefix === 'ja') {
-          const apiUrl = `https://api.tts.quest/v3/voicevox/synthesis?text=${encodeURIComponent(clean)}&speaker=8`;
-          const metaResp = await fetchWithTimeout(apiUrl, 2800);
-          if (metaResp.ok) {
-            const meta = await metaResp.json();
-            mp3Url = (meta && meta.success) ? (meta.mp3StreamingUrl || meta.mp3DownloadUrl) : null;
+        let arrayBuf = null;
+
+        // 2. 最優先: 英語・日本語のフレーズ全般に対応した正規MP3を取得 (Google TTS via allorigins)
+        try {
+          const gttsUrl = `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=${langPrefix}&q=${encodeURIComponent(clean)}`;
+          const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(gttsUrl)}`;
+          const audioResp = await fetchWithTimeout(proxyUrl, 3800);
+          if (audioResp.ok) {
+            const buf = await audioResp.arrayBuffer();
+            if (buf && buf.byteLength >= 200) {
+              arrayBuf = buf;
+            }
           }
-        } else if (langPrefix === 'en' && /^[a-zA-Z'-]+$/.test(clean)) {
-          const dictUrl = `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(clean.toLowerCase())}`;
-          const dictResp = await fetchWithTimeout(dictUrl, 2200);
-          if (dictResp.ok) {
-            const entries = await dictResp.json();
-            if (Array.isArray(entries)) {
-              for (const ent of entries) {
-                for (const ph of (ent.phonetics || [])) {
-                  if (ph && ph.audio && ph.audio.startsWith('http')) {
-                    mp3Url = ph.audio;
-                    break;
+        } catch (e) {}
+
+        // 3. フォールバック: 日本語はVOICEVOX、英語単一語は辞書MP3を試行
+        if (!arrayBuf) {
+          let mp3Url = null;
+          if (langPrefix === 'ja') {
+            try {
+              const apiUrl = `https://api.tts.quest/v3/voicevox/synthesis?text=${encodeURIComponent(clean)}&speaker=8`;
+              const metaResp = await fetchWithTimeout(apiUrl, 2800);
+              if (metaResp.ok) {
+                const meta = await metaResp.json();
+                mp3Url = (meta && meta.success) ? (meta.mp3StreamingUrl || meta.mp3DownloadUrl) : null;
+              }
+            } catch (e) {}
+          } else if (langPrefix === 'en' && /^[a-zA-Z'-]+$/.test(clean)) {
+            try {
+              const dictUrl = `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(clean.toLowerCase())}`;
+              const dictResp = await fetchWithTimeout(dictUrl, 2200);
+              if (dictResp.ok) {
+                const entries = await dictResp.json();
+                if (Array.isArray(entries)) {
+                  for (const ent of entries) {
+                    for (const ph of (ent.phonetics || [])) {
+                      if (ph && ph.audio && ph.audio.startsWith('http')) {
+                        mp3Url = ph.audio;
+                        break;
+                      }
+                    }
+                    if (mp3Url) break;
                   }
                 }
-                if (mp3Url) break;
+              }
+            } catch (e) {}
+          }
+
+          if (mp3Url) {
+            const audioResp = await fetchWithTimeout(mp3Url, 3200);
+            if (audioResp.ok) {
+              const buf = await audioResp.arrayBuffer();
+              if (buf && buf.byteLength >= 200) {
+                arrayBuf = buf;
               }
             }
           }
         }
 
-        if (!mp3Url) return null;
-
-        const audioResp = await fetchWithTimeout(mp3Url, 3200);
-        if (!audioResp.ok) return null;
-        const arrayBuf = await audioResp.arrayBuffer();
-        if (!arrayBuf || arrayBuf.byteLength < 200) return null;
+        if (!arrayBuf) return null;
 
         if ('caches' in window) {
           try {
@@ -473,6 +500,13 @@ class SpeechService {
 
     this.pendingFetches.set(key, promise);
     return promise;
+  }
+
+  prefetchDynamicText(langPrefix, text) {
+    if (!text || !text.trim()) return;
+    if (langPrefix === 'en' && !this.soundEn) return;
+    if (langPrefix === 'ja' && !this.soundJa) return;
+    this.loadDynamicAudioBuffer(langPrefix, text);
   }
 
   prefetchWord(wordId) {

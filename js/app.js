@@ -1386,8 +1386,16 @@ class VocabSwipeApp {
     // 現在および次の3単語のMP3音声を先読みデコード（ゼロ遅延再生用）
     for (let offset = 0; offset <= 3; offset++) {
       const nextWord = this.queue[this.currentIndex + offset];
-      if (nextWord && nextWord.id) {
-        speechService.prefetchWord(nextWord.id);
+      if (!nextWord) continue;
+      const enId = this.getAudioId(nextWord, 'en');
+      const jaId = this.getAudioId(nextWord, 'ja');
+      if (enId && enId <= 1643) {
+        speechService.prefetchWord(enId);
+      } else {
+        speechService.prefetchDynamicText('en', this.getSpeakTextEn(nextWord));
+      }
+      if (!jaId || jaId > 1643) {
+        speechService.prefetchDynamicText('ja', this.getSpeakTextJa(nextWord));
       }
     }
 
@@ -2925,6 +2933,12 @@ class VocabSwipeApp {
 
     if (this.editWordModal) this.editWordModal.classList.remove('open');
     speechService.markNeedsReset();
+    if (useTtsEn) {
+      speechService.prefetchDynamicText('en', this.getSpeakTextEn(item));
+    }
+    if (useTtsJa) {
+      speechService.prefetchDynamicText('ja', this.getSpeakTextJa(item));
+    }
     const wasRevealed = this.isRevealed;
     this.showCurrentWord(false);
     if (wasRevealed) {
