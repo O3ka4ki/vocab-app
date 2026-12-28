@@ -76,6 +76,7 @@ class SpeechService {
     this.bufferCache = new Map();
     this.rawArrayBufferCache = new Map();
     this.pendingFetches = new Map();
+    this.dynamicAudioVersions = {};
     this.playRequestId = 0;
     this.needsAudioReset = false;
 
@@ -293,8 +294,37 @@ class SpeechService {
     return this.initAudioEngine();
   }
 
+  async loadCustomAudioVersions() {
+    try {
+      const resp = await fetch(`./audio/custom_versions.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!resp.ok) return this.dynamicAudioVersions;
+      const data = await resp.json();
+      if (data && typeof data === 'object') {
+        for (const [k, v] of Object.entries(data)) {
+          if (this.dynamicAudioVersions[k] !== v) {
+            this.bufferCache.delete(k);
+            this.rawArrayBufferCache.delete(k);
+          }
+        }
+        this.dynamicAudioVersions = data;
+      }
+    } catch (e) {}
+    return this.dynamicAudioVersions;
+  }
+
+  getAudioVersion(langPrefix, wordId) {
+    const key = `${langPrefix}_${wordId}`;
+    return Number(this.dynamicAudioVersions[key] || AUDIO_OVERRIDE_VERSIONS[key] || 0);
+  }
+
+  hasPrebakedAudio(langPrefix, wordId) {
+    if (!wordId) return false;
+    if (wordId <= 1643) return true;
+    return Boolean(this.dynamicAudioVersions[`${langPrefix}_${wordId}`]);
+  }
+
   getAudioUrl(langPrefix, wordId) {
-    const ov = AUDIO_OVERRIDE_VERSIONS[`${langPrefix}_${wordId}`];
+    const ov = this.getAudioVersion(langPrefix, wordId);
     return ov ? `./audio/${langPrefix}/${wordId}.mp3?v=${ov}` : `./audio/${langPrefix}/${wordId}.mp3`;
   }
 
@@ -568,9 +598,9 @@ class SpeechService {
   }
 
   prefetchWord(wordId) {
-    if (!wordId || wordId > 1643) return;
-    if (this.soundEn) this.loadAudioBuffer('en', wordId);
-    if (this.soundJa) this.loadAudioBuffer('ja', wordId);
+    if (!wordId) return;
+    if (this.soundEn && this.hasPrebakedAudio('en', wordId)) this.loadAudioBuffer('en', wordId);
+    if (this.soundJa && this.hasPrebakedAudio('ja', wordId)) this.loadAudioBuffer('ja', wordId);
   }
 
   async playDecodedBuffer(buffer, langPrefix, reqId, fireComplete, isDynamic = false) {
@@ -620,8 +650,8 @@ class SpeechService {
       }
     };
 
-    // 1. 事前生成MP3 (id 1〜1643)
-    if (wordId && wordId <= 1643) {
+    // 1. 事前生成MP3 (ビルトイン 1〜1643 または GitHub Actions 自動生成済みカスタム音声)
+    if (this.hasPrebakedAudio(langPrefix, wordId)) {
       const buffer = await this.loadAudioBuffer(langPrefix, wordId);
       if (reqId !== this.playRequestId) return;
       if (await this.playDecodedBuffer(buffer, langPrefix, reqId, fireComplete, false)) {

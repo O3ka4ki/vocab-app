@@ -77,6 +77,11 @@ class VocabSwipeApp {
     this.btnExportBackup = document.getElementById('btn-export-backup');
     this.btnImportBackup = document.getElementById('btn-import-backup');
     this.inputImportBackup = document.getElementById('input-import-backup');
+    this.ghTokenStatus = document.getElementById('gh-token-status');
+    this.inputGhToken = document.getElementById('input-gh-token');
+    this.btnSaveGhToken = document.getElementById('btn-save-gh-token');
+    this.btnClearGhToken = document.getElementById('btn-clear-gh-token');
+    this.btnCloudSyncAll = document.getElementById('btn-cloud-sync-all');
 
     // Add Custom Word Modal Elements
     this.btnAddWord = document.getElementById('btn-add-word');
@@ -478,6 +483,11 @@ class VocabSwipeApp {
         }
       }
     }
+
+    // クラウド自動生成されたMicrosoft音声MP3の最新バージョンを確認＆自動切替
+    await speechService.loadCustomAudioVersions();
+    await this.reconcileCloudMicrosoftAudio();
+    this.updateGitHubTokenUI();
 
     // 初めに開く画面はどの時間帯でも常に「日中スキマ学習」
     this.currentMode = AppMode.DAY_STUDY;
@@ -2362,6 +2372,26 @@ class VocabSwipeApp {
         this.handleSaveEditedWord();
       });
     }
+    if (this.btnSaveGhToken) {
+      this.btnSaveGhToken.addEventListener('click', () => {
+        const val = (this.inputGhToken ? this.inputGhToken.value : '').trim();
+        if (!val) return;
+        localStorage.setItem('vocab_gh_token', val);
+        if (this.inputGhToken) this.inputGhToken.value = '';
+        this.updateGitHubTokenUI();
+        alert('GitHubトークンを保存しました。\n以後、カード編集・単語追加時に自動でMicrosoft音声が生成されます。');
+      });
+    }
+    if (this.btnClearGhToken) {
+      this.btnClearGhToken.addEventListener('click', () => {
+        if (!confirm('GitHubトークン連携を解除しますか？')) return;
+        localStorage.removeItem('vocab_gh_token');
+        this.updateGitHubTokenUI();
+      });
+    }
+    if (this.btnCloudSyncAll) {
+      this.btnCloudSyncAll.addEventListener('click', () => this.syncAllPendingCloudAudio());
+    }
     if (this.btnEditPreviewEn) {
       this.btnEditPreviewEn.addEventListener('click', () => {
         const item = this.queue && this.queue[this.currentIndex];
@@ -3006,6 +3036,14 @@ class VocabSwipeApp {
     if (useTtsJa) {
       speechService.prefetchDynamicText('ja', this.getSpeakTextJa(item));
     }
+
+    // GitHubトークン連携済みなら、裏側で自動的に本物のMicrosoft音声MP3を生成
+    const enToCloud = useTtsEn ? this.getSpeakTextEn(item) : '';
+    const jaToCloud = useTtsJa ? this.getSpeakTextJa(item) : '';
+    if (enToCloud || jaToCloud) {
+      this.triggerCloudMicrosoftAudio(item, enToCloud, jaToCloud);
+    }
+
     const wasRevealed = this.isRevealed;
     this.showCurrentWord(false);
     if (wasRevealed) {
@@ -3083,9 +3121,182 @@ class VocabSwipeApp {
     await db.setState('carryover_ids', carryovers);
 
     await this.refreshAfterWordMutation(newWord.id);
+    this.triggerCloudMicrosoftAudio(newWord, newWord.word, newWord.meaning);
     this.showAddWordFeedback(`「${newWord.word}」を追加しました！（続けて入力できます）`);
     this.clearAddWordInputs();
     await this.renderRecentCustomWords();
+  }
+
+  getGitHubToken() {
+    return (localStorage.getItem('vocab_gh_token') || '').trim();
+  }
+
+  updateGitHubTokenUI() {
+    const hasToken = Boolean(this.getGitHubToken());
+    if (this.ghTokenStatus) {
+      this.ghTokenStatus.textContent = hasToken
+        ? '状態: 連携中（編集・追加時に自動でMicrosoft音声を生成）'
+        : '状態: 未連携';
+      this.ghTokenStatus.style.color = hasToken ? '#34d399' : '#94a3b8';
+    }
+    if (this.btnClearGhToken) {
+      this.btnClearGhToken.style.display = hasToken ? 'inline-flex' : 'none';
+    }
+    if (this.btnCloudSyncAll) {
+      this.btnCloudSyncAll.style.display = hasToken ? 'block' : 'none';
+    }
+  }
+
+  /**
+   * GitHub Actions (regen-audio.yml) を裏側で起動して本物のMicrosoft音声MP3を自動生成
+   */
+  async triggerCloudMicrosoftAudio(item, enText = '', jaText = '', silent = true) {
+    const token = this.getGitHubToken();
+    if (!token || !item || !item.id) return false;
+    const cleanEn = (enText || '').trim();
+    const cleanJa = (jaText || '').trim();
+    if (!cleanEn && !cleanJa) return false;
+
+    const reqVer = Date.now();
+    try {
+      const resp = await fetch(
+        'https://api.github.com/repos/O3ka4ki/vocab-app/actions/workflows/regen-audio.yml/dispatches',
+        {
+          method: 'POST',
+          headers: {
+            'Accept': 'application/vnd.github+json',
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            ref: 'main',
+            inputs: {
+              word_id: String(item.id),
+              en_text: cleanEn,
+              ja_text: cleanJa,
+              version: String(reqVer)
+            }
+          })
+        }
+      );
+
+      if (!resp.ok) {
+        if (!silent) {
+          alert(`GitHub Actions 起動に失敗しました (HTTP ${resp.status})。\nトークンの権限（Actions: Read and write）をご確認ください。`);
+        }
+        return false;
+      }
+
+      if (cleanEn) item.cloudAudioVerEn = reqVer;
+      if (cleanJa) item.cloudAudioVerJa = reqVer;
+      await db.saveWord(item);
+      const idxAll = this.allWords.findIndex(w => w.id === item.id);
+      if (idxAll !== -1) this.allWords[idxAll] = { ...this.allWords[idxAll], ...item };
+
+      // 約75秒後・130秒後に自動チェックして、生成完了していればMicrosoft音声へ自動切替
+      const poll = async () => {
+        await speechService.loadCustomAudioVersions();
+        await this.reconcileCloudMicrosoftAudio();
+      };
+      setTimeout(poll, 75000);
+      setTimeout(poll, 130000);
+      return true;
+    } catch (e) {
+      if (!silent) alert('通信エラーによりGitHub Actionsを起動できませんでした。');
+      return false;
+    }
+  }
+
+  /**
+   * クラウド生成済みのMicrosoft音声MP3が反映されていたら、自動的に編集TTSフラグを解除して本物MP3へ切替
+   */
+  async reconcileCloudMicrosoftAudio() {
+    if (!this.allWords || this.allWords.length === 0) return 0;
+    const toSave = [];
+    for (const w of this.allWords) {
+      let changed = false;
+      const serverEnVer = speechService.getAudioVersion('en', w.id);
+      const serverJaVer = speechService.getAudioVersion('ja', w.id);
+
+      if (w.cloudAudioVerEn && serverEnVer >= w.cloudAudioVerEn) {
+        w.useEditedTtsEn = false;
+        w.readEn = '';
+        w.cloudAudioVerEn = 0;
+        changed = true;
+      }
+      if (w.cloudAudioVerJa && serverJaVer >= w.cloudAudioVerJa) {
+        w.useEditedTtsJa = false;
+        w.readJa = '';
+        w.cloudAudioVerJa = 0;
+        changed = true;
+      }
+      if (changed) {
+        toSave.push(w);
+        const qItem = (this.queue || []).find(q => q.id === w.id);
+        if (qItem) Object.assign(qItem, w);
+      }
+    }
+    if (toSave.length > 0) {
+      await db.saveWordsBulk(toSave);
+    }
+    return toSave.length;
+  }
+
+  /**
+   * すでに編集済みで未反映の単語・カスタム単語をまとめてMicrosoft音声生成キューへ送信
+   */
+  async syncAllPendingCloudAudio() {
+    if (!this.getGitHubToken()) return;
+    this.allWords = await db.getAllWords();
+    await speechService.loadCustomAudioVersions();
+    await this.reconcileCloudMicrosoftAudio();
+
+    const targets = [];
+    for (const w of this.allWords) {
+      const needEn = Boolean(w.useEditedTtsEn || (w.readEn && w.readEn.trim()) || (w.id > BUILTIN_WORD_MAX_ID && !speechService.hasPrebakedAudio('en', w.id)));
+      const needJa = Boolean(w.useEditedTtsJa || (w.readJa && w.readJa.trim()) || (w.id > BUILTIN_WORD_MAX_ID && !speechService.hasPrebakedAudio('ja', w.id)));
+      if (needEn || needJa) {
+        targets.push({
+          item: w,
+          enText: needEn ? this.getSpeakTextEn(w) : '',
+          jaText: needJa ? this.getSpeakTextJa(w) : ''
+        });
+      }
+    }
+
+    if (targets.length === 0) {
+      alert('未反映の編集音声・カスタム単語はありません（すべてMicrosoft音声になっています）。');
+      return;
+    }
+
+    if (!confirm(`未反映の ${targets.length} 語をクラウドでMicrosoft音声化しますか？\n（1語あたり約1分で順次反映されます）`)) {
+      return;
+    }
+
+    if (this.btnCloudSyncAll) {
+      this.btnCloudSyncAll.disabled = true;
+      this.btnCloudSyncAll.textContent = `送信中... (0 / ${targets.length})`;
+    }
+
+    let okCount = 0;
+    for (let i = 0; i < targets.length; i++) {
+      const t = targets[i];
+      const ok = await this.triggerCloudMicrosoftAudio(t.item, t.enText, t.jaText, i > 0);
+      if (ok) okCount++;
+      if (this.btnCloudSyncAll) {
+        this.btnCloudSyncAll.textContent = `送信中... (${i + 1} / ${targets.length})`;
+      }
+      if (!ok && i === 0) break;
+      await new Promise(r => setTimeout(r, 350));
+    }
+
+    if (this.btnCloudSyncAll) {
+      this.btnCloudSyncAll.disabled = false;
+      this.btnCloudSyncAll.textContent = '未反映の編集音声をまとめてMicrosoft音声化';
+    }
+    if (okCount > 0) {
+      alert(`${okCount} 語のMicrosoft音声生成を開始しました！\n数分後にアプリを再読み込みすると自動で切り替わります。`);
+    }
   }
 
   clearAddWordInputs() {

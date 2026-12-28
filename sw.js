@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vocab-master-v82';
+const CACHE_NAME = 'vocab-master-v83';
 const AUDIO_CACHE_NAME = 'vocab-audio-v1';
 const ASSETS = [
   './',
@@ -38,7 +38,7 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
 
   // 音声MP3ファイルは専用キャッシュでキャッシュファースト（2回目以降は完全オフライン＆0ms再生）
-  if (e.request.url.includes('/audio/')) {
+  if (e.request.url.includes('/audio/') && e.request.url.includes('.mp3')) {
     e.respondWith(
       caches.open(AUDIO_CACHE_NAME).then((cache) =>
         cache.match(e.request).then((cached) => {

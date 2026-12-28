@@ -1,0 +1,130 @@
+name: Regenerate Microsoft TTS Audio
+
+on:
+  workflow_dispatch:
+    inputs:
+      word_id:
+        description: 'Word ID (integer)'
+        required: true
+        type: string
+      en_text:
+        description: 'English text to synthesize (leave empty to skip)'
+        required: false
+        default: ''
+        type: string
+      ja_text:
+        description: 'Japanese text to synthesize (leave empty to skip)'
+        required: false
+        default: ''
+        type: string
+      version:
+        description: 'Cache-bust timestamp version'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: regen-audio
+  cancel-in-progress: false
+
+jobs:
+  synthesize:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install edge-tts
+        run: pip install --quiet edge-tts
+
+      - name: Generate Microsoft TTS MP3
+        env:
+          WORD_ID: ${{ inputs.word_id }}
+          EN_TEXT: ${{ inputs.en_text }}
+          JA_TEXT: ${{ inputs.ja_text }}
+          REQ_VERSION: ${{ inputs.version }}
+        run: |
+          python - << 'EOF'
+          import asyncio, json, os, re, time
+          from pathlib import Path
+          import edge_tts
+
+          wid = int(os.environ["WORD_ID"].strip())
+          en_text = os.environ.get("EN_TEXT", "").strip()
+          ja_text = os.environ.get("JA_TEXT", "").strip()
+          ver_raw = os.environ.get("REQ_VERSION", "").strip()
+          ver = int(ver_raw) if ver_raw.isdigit() else int(time.time() * 1000)
+
+          if not en_text and not ja_text:
+              print("No text provided, skipping.")
+              raise SystemExit(0)
+
+          en_dir = Path("audio/en")
+          ja_dir = Path("audio/ja")
+          en_dir.mkdir(parents=True, exist_ok=True)
+          ja_dir.mkdir(parents=True, exist_ok=True)
+
+          ver_path = Path("audio/custom_versions.json")
+          versions = json.loads(ver_path.read_text(encoding="utf-8")) if ver_path.exists() else {}
+
+          POS_TAG_RE = re.compile(
+              r"[\[［【\(（](?:名|動|形|副|前|接|他|自|間|代|他動詞|自動詞|名詞|動詞|形容詞|副詞|前置詞|接続詞)[\]］】\)）]\s*"
+          )
+
+          def clean_ja(s: str) -> str:
+              s = POS_TAG_RE.sub("", s).strip()
+              return re.sub(r"[／/;；]", "、", s)
+
+          async def synth(text: str, voice: str, rate: str, out_path: Path):
+              tmp = out_path.with_suffix(".tmp.mp3")
+              for attempt in range(5):
+                  try:
+                      comm = edge_tts.Communicate(text=text, voice=voice, rate=rate, volume="+100%")
+                      await comm.save(str(tmp))
+                      if tmp.exists() and tmp.stat().st_size > 200:
+                          tmp.replace(out_path)
+                          return True
+                  except Exception as e:
+                      if attempt == 4:
+                          raise e
+                      await asyncio.sleep(1.0 * (attempt + 1))
+              return False
+
+          async def main():
+              if en_text:
+                  await synth(en_text, "en-US-AriaNeural", "-5%", en_dir / f"{wid}.mp3")
+                  versions[f"en_{wid}"] = ver
+                  print(f"[OK] audio/en/{wid}.mp3 <- {en_text}")
+              if ja_text:
+                  cleaned = clean_ja(ja_text)
+                  await synth(cleaned, "ja-JP-NanamiNeural", "+5%", ja_dir / f"{wid}.mp3")
+                  versions[f"ja_{wid}"] = ver
+                  print(f"[OK] audio/ja/{wid}.mp3 <- {cleaned}")
+
+              ver_path.write_text(json.dumps(versions, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+          asyncio.run(main())
+          EOF
+
+      - name: Commit and push generated MP3
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add audio/
+          if git diff --cached --quiet; then
+            echo "No audio changes to commit."
+            exit 0
+          fi
+          git commit -m "Auto-generate Microsoft TTS audio for word #${{ inputs.word_id }}"
+          git pull --rebase origin main
+          git push origin main

@@ -6,7 +6,7 @@
   <title>VocabSwipe - 100単語スワイプ学習</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#090d16">
-  <link rel="stylesheet" href="css/style.css?v=82">
+  <link rel="stylesheet" href="css/style.css?v=83">
 </head>
 <body>
 
@@ -306,6 +306,25 @@
         <input type="file" id="input-import-backup" accept=".json,application/json" style="display: none;">
       </div>
 
+      <!-- Cloud Auto Microsoft TTS Card (GitHub Actions) -->
+      <div class="test-hero-card backup-card" style="margin-top: 14px; border: 1px solid rgba(56, 189, 248, 0.28); background: rgba(15, 23, 42, 0.6);">
+        <div class="test-card-header">
+          <div>
+            <h3 class="test-card-title" style="color: #e2e8f0;">自動Microsoft音声（GitHub連携）</h3>
+          </div>
+        </div>
+        <p class="test-card-desc">
+          GitHubトークンを1回登録しておくと、カード編集・単語追加のたびに自動で本物のMicrosoft音声MP3が生成されます（反映まで約1〜2分）。
+        </p>
+        <div id="gh-token-status" style="font-size: 0.78rem; color: #94a3b8; margin-bottom: 8px;">状態: 未連携</div>
+        <div style="display: flex; gap: 6px; margin-bottom: 8px;">
+          <input type="password" class="form-input" id="input-gh-token" placeholder="github_pat_... または ghp_..." autocomplete="off" style="flex: 1; padding: 8px 10px; font-size: 0.8rem;">
+          <button class="btn-action-secondary" id="btn-save-gh-token" style="flex: 0 0 auto; padding: 8px 14px;">保存</button>
+          <button class="btn-action-secondary" id="btn-clear-gh-token" style="flex: 0 0 auto; padding: 8px 10px; display: none;">解除</button>
+        </div>
+        <button class="btn-action-secondary" id="btn-cloud-sync-all" style="width: 100%; display: none;">未反映の編集音声をまとめてMicrosoft音声化</button>
+      </div>
+
     </div>
   </div>
 
@@ -518,7 +537,7 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=82"></script>
+  <script type="module" src="js/app.js?v=83"></script>
   <script>
     if ('serviceWorker' in navigator) {
       let refreshing = false;
@@ -529,7 +548,7 @@
         }
       });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=82').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=83').then((reg) => {
           reg.update();
         }).catch(() => {});
       });
