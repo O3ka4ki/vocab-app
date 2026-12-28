@@ -7,6 +7,9 @@
 
 const LEGACY_BOOST_MAP = { 1: 1.2, 2: 2.5, 3: 4.5, 4: 7.0 };
 
+// リアルタイム Microsoft Edge TTS 中継 (Cloudflare Workers: 英語Aria / 日本語Nanami)
+const EDGE_TTS_WORKER_URL = 'https://vocab-tts.ka4kima96.workers.dev/';
+
 // PC側でMicrosoft音声を再生成・差し替えしたファイルのキャッシュバスト版数
 const AUDIO_OVERRIDE_VERSIONS = {
   ja_614: 2, ja_1140: 2, ja_1215: 2, ja_1226: 2, ja_1232: 2, ja_1233: 2, ja_1234: 2,
@@ -425,12 +428,12 @@ class SpeechService {
       }
     }
 
-    const cacheKeyUrl = `https://vocab-dyn-audio.local/${langPrefix}/${encodeURIComponent(clean.toLowerCase())}`;
+    const cacheKeyUrl = `https://vocab-dyn-audio.local/edge-v1/${langPrefix}/${encodeURIComponent(clean.toLowerCase())}`;
     if (this.pendingFetches.has(key)) {
       return this.pendingFetches.get(key);
     }
 
-    const fetchWithTimeout = async (url, timeoutMs = 2800) => {
+    const fetchWithTimeout = async (url, timeoutMs = 4500) => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
@@ -461,18 +464,34 @@ class SpeechService {
 
         let arrayBuf = null;
 
-        // 2. 最優先: 英語・日本語のフレーズ全般に対応した正規MP3を取得 (Google TTS via allorigins)
-        try {
-          const gttsUrl = `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=${langPrefix}&q=${encodeURIComponent(clean)}`;
-          const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(gttsUrl)}`;
-          const audioResp = await fetchWithTimeout(proxyUrl, 3800);
-          if (audioResp.ok) {
-            const buf = await audioResp.arrayBuffer();
-            if (buf && buf.byteLength >= 200) {
-              arrayBuf = buf;
+        // 2. 最優先: Cloudflare Worker 経由で本物の Microsoft 音声 (Aria / Nanami) をリアルタイム取得
+        if (EDGE_TTS_WORKER_URL) {
+          try {
+            const workerUrl = `${EDGE_TTS_WORKER_URL}?lang=${langPrefix}&text=${encodeURIComponent(clean)}`;
+            const audioResp = await fetchWithTimeout(workerUrl, 5000);
+            if (audioResp.ok) {
+              const buf = await audioResp.arrayBuffer();
+              if (buf && buf.byteLength >= 200) {
+                arrayBuf = buf;
+              }
             }
-          }
-        } catch (e) {}
+          } catch (e) {}
+        }
+
+        // 3. フォールバック: Google TTS via allorigins
+        if (!arrayBuf) {
+          try {
+            const gttsUrl = `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=${langPrefix}&q=${encodeURIComponent(clean)}`;
+            const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(gttsUrl)}`;
+            const audioResp = await fetchWithTimeout(proxyUrl, 3800);
+            if (audioResp.ok) {
+              const buf = await audioResp.arrayBuffer();
+              if (buf && buf.byteLength >= 200) {
+                arrayBuf = buf;
+              }
+            }
+          } catch (e) {}
+        }
 
         // 3. フォールバック: 日本語はVOICEVOX、英語単一語は辞書MP3を試行
         if (!arrayBuf) {
@@ -615,8 +634,8 @@ class SpeechService {
 
       const source = this.audioCtx.createBufferSource();
       source.buffer = buffer;
-      const dynamicScale = isDynamic ? (langPrefix === 'ja' ? 1.22 : 1.16) : 1.0;
-      source.playbackRate.value = Math.min(2.0, this.playbackRate * dynamicScale);
+      // Microsoft Edge TTS Worker により元の1,643語と同一音声・同一速度になったため等倍再生
+      source.playbackRate.value = Math.min(2.0, this.playbackRate);
       source.connect(this.preGainNode);
       source.onended = () => {
         if (this.currentSource === source) {
